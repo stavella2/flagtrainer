@@ -1,16 +1,18 @@
-import { Stage, Layer, Circle, Arrow, Line, Text, Group } from 'react-konva'
+import { Stage, Layer, Circle, Arrow, Text, Group } from 'react-konva'
+import FieldBackground from './FieldBackground'
+import { useFieldScale, FIELD_W, FIELD_H } from './useFieldScale'
 
 export default function DrillViewer({ data }) {
+  const { containerRef, scale } = useFieldScale()
+
   if (!data || !data.items || data.items.length === 0) return null
 
   return (
-    <div className="bg-slate-950 border border-slate-800 rounded-lg overflow-hidden flex justify-center my-2">
-      <Stage width={400} height={300}>
+    <div ref={containerRef} className="w-full bg-slate-950 border border-slate-800 rounded-lg overflow-hidden flex justify-center my-2">
+      <Stage width={FIELD_W * scale} height={FIELD_H * scale} scaleX={scale} scaleY={scale} listening={false}>
         <Layer>
-          {/* Fondo de la cancha (igual que en el editor) */}
-          <Line points={[0, 150, 400, 150]} stroke="#334155" strokeWidth={2} dash={[10, 5]} />
-          <Text text="MEDIA CANCHA" x={10} y={10} fontSize={12} fill="#475569" />
-          
+          <FieldBackground />
+
           {/* Renderizado de los elementos (sin interactividad) */}
           {data.items.map((item) => {
             if (item.type === 'cone') {

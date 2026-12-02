@@ -1,0 +1,314 @@
+import { useRef, useState } from 'react'
+import PlayCanvas from './PlayCanvas'
+import { useStageScale, clampX, clampY, uid, emptyDiagram, CENTER_X, LOS_Y, YD } from './field'
+import {
+  OFFENSE_FORMATIONS, DEFENSE_SETS, ROUTES, PLAYER_R,
+  buildFormation, buildDefense, buildRoutePoints, mirrorDiagram,
+} from './presets'
+
+const MAX_PER_TEAM = 5
+const ROUTE_TYPES = [
+  { value: 'route',  label: 'Ruta' },
+  { value: 'motion', label: 'Motion' },
+  { value: 'block',  label: 'Bloqueo' },
+]
+
+const btn = 'px-2.5 py-1.5 text-xs rounded bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-40'
+const btnActive = 'px-2.5 py-1.5 text-xs rounded bg-emerald-600 text-white'
+
+// Pizarra de jugadas 5v5
+// side: 'offense' | 'defense' (solo cambia qué herramientas aparecen primero)
+export default function PlayDesigner({ initialDiagram, onChange, side = 'offense', fileName = 'jugada' }) {
+  const [diagram, setDiagram] = useState(() => {
+    const d = initialDiagram?.v === 2 ? initialDiagram : emptyDiagram()
+    return { ...emptyDiagram(), ...d }
+  })
+  const [selectedId, setSelectedId] = useState(null)
+  const [mode, setMode] = useState('move')            // 'move' | 'route' | 'man'
+  const [draft, setDraft] = useState(null)            // { playerId, points, type, curved }
+  const [routeType, setRouteType] = useState('route')
+  const [curved, setCurved] = useState(false)
+  const stageRef = useRef(null)
+  const { containerRef, scale } = useStageScale()
+
+  const commit = (next) => { setDiagram(next); onChange?.(next) }
+
+  const selectedPlayer = diagram.players.find(p => p.id === selectedId)
+  const selectedZone = diagram.zones.find(z => z.id === selectedId)
+  const countO = diagram.players.filter(p => p.team === 'O').length
+  const countD = diagram.players.filter(p => p.team === 'D').length
+
+  // ------------------- Presets -------------------
+  function applyFormation(key) {
+    if (!key) return
+    const offense = buildFormation(key)
+    const keepIds = new Set(diagram.players.filter(p => p.team === 'D').map(p => p.id))
+    commit({
+      ...diagram,
+      players: [...diagram.players.filter(p => p.team === 'D'), ...offense],
+      // Las rutas de la ofensiva vieja y las marcas al hombre sobre ella se descartan
+      routes: diagram.routes.filter(r => keepIds.has(r.playerId) && r.type !== 'man'),
+    })
+    setSelectedId(null)
+  }
+
+  function applyDefense(key) {
+    if (!key) return
+    const offense = diagram.players.filter(p => p.team === 'O')
+    const def = buildDefense(key, offense)
+    const offenseIds = new Set(offense.map(p => p.id))
+    commit({
+      ...diagram,
+      players: [...offense, ...def.players],
+      routes: [...diagram.routes.filter(r => offenseIds.has(r.playerId)), ...def.routes],
+      zones: def.zones,
+    })
+    setSelectedId(null)
+  }
+
+  function addPlayer(team) {
+    const n = team === 'O' ? countO : countD
+    if (n >= MAX_PER_TEAM) return alert(`En 5v5 hay ${MAX_PER_TEAM} jugadores por equipo.`)
+    const p = team === 'O'
+      ? { id: uid('o'), team, label: `${n + 1}`, x: CENTER_X + (n - 2) * 3 * YD, y: LOS_Y + 3 * YD }
+      : { id: uid('d'), team, label: `${n + 1}`, x: CENTER_X + (n - 2) * 3 * YD, y: LOS_Y - 6 * YD }
+    commit({ ...diagram, players: [...diagram.players, p] })
+    setSelectedId(p.id)
+  }
+
+  // ------------------- Interacción con la cancha -------------------
+  function handleFieldTap(pos) {
+    if (mode === 'route' && draft) {
+      const owner = diagram.players.find(p => p.id === draft.playerId)
+      setDraft({ ...draft, points: [...draft.points, clampX(pos.x) - owner.x, clampY(pos.y) - owner.y] })
+      return
+    }
+    if (mode === 'man') { setMode('move'); return }
+    setSelectedId(null)
+  }
+
+  function handlePlayerTap(p) {
+    if (mode === 'man' && selectedPlayer) {
+      if (p.team === 'O') {
+        const routes = diagram.routes.filter(r => !(r.playerId === selectedPlayer.id && r.type === 'man'))
+        commit({ ...diagram, routes: [...routes, { id: uid('m'), playerId: selectedPlayer.id, type: 'man', target: p.id }] })
+      }
+      setMode('move')
+      return
+    }
+    if (mode === 'route') return
+    setSelectedId(p.id)
+  }
+
+  function handlePlayerDragEnd(id, x, y) {
+    commit({ ...diagram, players: diagram.players.map(p => p.id === id ? { ...p, x: clampX(x), y: clampY(y) } : p) })
+  }
+
+  function handleZoneDragEnd(id, x, y) {
+    commit({ ...diagram, zones: diagram.zones.map(z => z.id === id ? { ...z, x: clampX(x), y: clampY(y) } : z) })
+  }
+
+  // ------------------- Rutas -------------------
+  function startRoute() {
+    setDraft({ playerId: selectedPlayer.id, points: [0, 0], type: routeType, curved })
+    setMode('route')
+  }
+
+  function finishRoute() {
+    if (draft && draft.points.length >= 4) {
+      const route = { id: uid('r'), playerId: draft.playerId, type: routeType, curved, points: draft.points }
+      // Una sola ruta de cada tipo por jugador: la nueva reemplaza a la anterior
+      const routes = diagram.routes.filter(r => !(r.playerId === draft.playerId && r.type === routeType))
+      commit({ ...diagram, routes: [...routes, route] })
+    }
+    setDraft(null)
+    setMode('move')
+  }
+
+  function cancelRoute() { setDraft(null); setMode('move') }
+
+  function undoPoint() {
+    if (draft && draft.points.length > 2) setDraft({ ...draft, points: draft.points.slice(0, -2) })
+  }
+
+  function applyRoutePreset(key) {
+    const built = buildRoutePoints(key, selectedPlayer)
+    if (!built) return
+    const routes = diagram.routes.filter(r => !(r.playerId === selectedPlayer.id && r.type === 'route'))
+    commit({ ...diagram, routes: [...routes, { id: uid('r'), playerId: selectedPlayer.id, type: 'route', ...built }] })
+  }
+
+  function rushToQB() {
+    const qb = diagram.players.find(p => p.team === 'O' && p.label === 'QB')
+    const target = qb ? { x: qb.x, y: qb.y } : { x: CENTER_X, y: LOS_Y + 5 * YD }
+    const pts = [0, 0, target.x - selectedPlayer.x, target.y - selectedPlayer.y - PLAYER_R]
+    const routes = diagram.routes.filter(r => !(r.playerId === selectedPlayer.id && r.type === 'rush'))
+    commit({ ...diagram, routes: [...routes, { id: uid('r'), playerId: selectedPlayer.id, type: 'rush', points: pts }] })
+  }
+
+  function addZone() {
+    const z = { id: uid('z'), playerId: selectedPlayer.id, x: selectedPlayer.x, y: clampY(selectedPlayer.y - 3 * YD), rx: 4.5 * YD, ry: 3 * YD, color: '#ef4444' }
+    commit({ ...diagram, zones: [...diagram.zones, z] })
+  }
+
+  function resizeZone(factor) {
+    commit({ ...diagram, zones: diagram.zones.map(z => z.id === selectedId ? { ...z, rx: Math.max(15, z.rx * factor), ry: Math.max(10, z.ry * factor) } : z) })
+  }
+
+  function clearPlayerRoutes() {
+    commit({ ...diagram, routes: diagram.routes.filter(r => r.playerId !== selectedId && r.target !== selectedId) })
+  }
+
+  function deleteSelected() {
+    if (selectedPlayer) {
+      commit({
+        ...diagram,
+        players: diagram.players.filter(p => p.id !== selectedId),
+        routes: diagram.routes.filter(r => r.playerId !== selectedId && r.target !== selectedId),
+        zones: diagram.zones.filter(z => z.playerId !== selectedId),
+      })
+    } else if (selectedZone) {
+      commit({ ...diagram, zones: diagram.zones.filter(z => z.id !== selectedId) })
+    }
+    setSelectedId(null)
+  }
+
+  function renameSelected(label) {
+    commit({ ...diagram, players: diagram.players.map(p => p.id === selectedId ? { ...p, label: label.slice(0, 3).toUpperCase() } : p) })
+  }
+
+  // ------------------- Generales -------------------
+  function mirror() { commit(mirrorDiagram(diagram)) }
+
+  function clearAll() {
+    if (!confirm('¿Borrar toda la pizarra?')) return
+    commit(emptyDiagram()); setSelectedId(null)
+  }
+
+  function exportImage() {
+    const stage = stageRef.current
+    if (!stage) return
+    setSelectedId(null)
+    // Esperamos un frame para que se dibuje sin la selección
+    requestAnimationFrame(() => {
+      const url = stage.toDataURL({ pixelRatio: 3 / scale })
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${fileName.replace(/[^\w\- ]+/g, '').trim() || 'jugada'}.png`
+      a.click()
+    })
+  }
+
+  const offenseSelect = (
+    <select key="o" value="" onChange={e => applyFormation(e.target.value)} className="px-2 py-1.5 text-xs rounded bg-slate-700 text-slate-200 border border-slate-600">
+      <option value="">⚔️ Formación ofensiva…</option>
+      {OFFENSE_FORMATIONS.map(f => <option key={f.key} value={f.key}>{f.name}</option>)}
+    </select>
+  )
+  const defenseSelect = (
+    <select key="d" value="" onChange={e => applyDefense(e.target.value)} className="px-2 py-1.5 text-xs rounded bg-slate-700 text-slate-200 border border-slate-600">
+      <option value="">🛡️ Defensa…</option>
+      {DEFENSE_SETS.map(d => <option key={d.key} value={d.key}>{d.name}</option>)}
+    </select>
+  )
+
+  return (
+    <div className="space-y-2">
+      {/* Barra general */}
+      <div className="flex flex-wrap gap-1 bg-slate-800 p-2 rounded-lg border border-slate-700">
+        {side === 'defense' ? [defenseSelect, offenseSelect] : [offenseSelect, defenseSelect]}
+        <button type="button" onClick={() => addPlayer('O')} className={btn} disabled={countO >= MAX_PER_TEAM}>+ 🔵</button>
+        <button type="button" onClick={() => addPlayer('D')} className={btn} disabled={countD >= MAX_PER_TEAM}>+ 🔴</button>
+        <button type="button" onClick={mirror} className={btn} title="Espejar izquierda/derecha">↔️ Espejar</button>
+        <button type="button" onClick={exportImage} className={btn} title="Descargar como imagen">📷</button>
+        <button type="button" onClick={clearAll} className="px-2.5 py-1.5 text-xs rounded bg-slate-900 text-rose-400 ml-auto">Limpiar</button>
+      </div>
+
+      {/* Cancha */}
+      <div ref={containerRef} className="w-full flex justify-center rounded-lg overflow-hidden border border-slate-700" style={{ touchAction: 'none' }}>
+        <PlayCanvas
+          ref={stageRef}
+          diagram={diagram} scale={scale} interactive
+          selectedId={selectedId} mode={mode} draft={draft ? { ...draft, type: routeType, curved } : null}
+          onFieldTap={handleFieldTap}
+          onPlayerTap={handlePlayerTap}
+          onPlayerDragEnd={handlePlayerDragEnd}
+          onZoneTap={(z) => mode === 'move' && setSelectedId(z.id)}
+          onZoneDragEnd={handleZoneDragEnd}
+        />
+      </div>
+
+      {/* Panel contextual */}
+      <div className="bg-slate-800 border border-slate-700 rounded-lg p-2 space-y-2 min-h-[44px]">
+        {mode === 'route' && (
+          <>
+            <p className="text-xs text-slate-300">Tocá la cancha para marcar cada quiebre de la ruta.</p>
+            <div className="flex flex-wrap gap-1">
+              {ROUTE_TYPES.map(t => (
+                <button key={t.value} type="button" onClick={() => setRouteType(t.value)} className={routeType === t.value ? btnActive : btn}>{t.label}</button>
+              ))}
+              <button type="button" onClick={() => setCurved(c => !c)} className={curved ? btnActive : btn}>〰️ Curva</button>
+              <button type="button" onClick={undoPoint} className={btn} disabled={!draft || draft.points.length <= 2}>↶ Punto</button>
+              <button type="button" onClick={cancelRoute} className={btn}>Cancelar</button>
+              <button type="button" onClick={finishRoute} className="px-3 py-1.5 text-xs rounded bg-emerald-600 text-white font-semibold ml-auto">✓ Listo</button>
+            </div>
+          </>
+        )}
+
+        {mode === 'man' && (
+          <p className="text-xs text-slate-300">Tocá al jugador ofensivo que va a marcar (o la cancha para cancelar).</p>
+        )}
+
+        {mode === 'move' && selectedPlayer && (
+          <>
+            <div className="flex items-center gap-2">
+              <input
+                value={selectedPlayer.label} onChange={e => renameSelected(e.target.value)}
+                className="w-14 px-2 py-1 text-xs rounded bg-slate-900 border border-slate-600 text-center font-bold uppercase"
+                title="Etiqueta del jugador"
+              />
+              <span className="text-xs text-slate-400">{selectedPlayer.team === 'O' ? 'Ofensivo' : 'Defensor'} · arrastralo para moverlo</span>
+              <button type="button" onClick={deleteSelected} className="ml-auto text-xs text-rose-400 px-2 py-1">🗑️</button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <button type="button" onClick={startRoute} className="px-2.5 py-1.5 text-xs rounded bg-emerald-700 hover:bg-emerald-600 text-white">✏️ Dibujar ruta</button>
+              {selectedPlayer.team === 'D' && (
+                <>
+                  <button type="button" onClick={rushToQB} className={btn}>🎯 Rush al QB</button>
+                  <button type="button" onClick={() => setMode('man')} className={btn}>👤 Al hombre</button>
+                  <button type="button" onClick={addZone} className={btn}>⭕ Zona</button>
+                </>
+              )}
+              <button type="button" onClick={clearPlayerRoutes} className={btn}>Borrar sus rutas</button>
+            </div>
+            {selectedPlayer.team === 'O' && (
+              <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-700">
+                <span className="text-[10px] text-slate-500 w-full">Rutas rápidas (se espejan solas según el lado):</span>
+                {ROUTES.map(r => (
+                  <button key={r.key} type="button" onClick={() => applyRoutePreset(r.key)} className="px-2 py-1 text-[11px] rounded bg-slate-900 hover:bg-slate-700 text-amber-300 border border-slate-700">{r.name}</button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {mode === 'move' && selectedZone && (
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-xs text-slate-400 mr-1">Zona · arrastrala para moverla</span>
+            <button type="button" onClick={() => resizeZone(0.85)} className={btn}>－</button>
+            <button type="button" onClick={() => resizeZone(1.15)} className={btn}>＋</button>
+            <button type="button" onClick={deleteSelected} className="ml-auto text-xs text-rose-400 px-2 py-1">🗑️</button>
+          </div>
+        )}
+
+        {mode === 'move' && !selectedPlayer && !selectedZone && (
+          <p className="text-xs text-slate-500">
+            {diagram.players.length === 0
+              ? 'Empezá eligiendo una formación o una defensa arriba.'
+              : 'Tocá un jugador para darle una ruta, o arrastralo para moverlo.'}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}

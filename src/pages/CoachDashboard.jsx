@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { getMyMemberships, isCoachRoles, roleInfo } from '../lib/membership'
 
+// "Mis equipos": todos los equipos donde el usuario es coach y/o jugador
 export default function CoachDashboard() {
   const nav = useNavigate()
   const [user, setUser] = useState(null)
-  const [teams, setTeams] = useState([])
+  const [memberships, setMemberships] = useState([])
   const [loading, setLoading] = useState(true)
+  const [toast, setToast] = useState('')
 
   // Estados para el Modal
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -16,23 +19,27 @@ export default function CoachDashboard() {
   const [logoPreview, setLogoPreview] = useState(null)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) { nav('/'); return }
-      setUser(data.user)
-      loadTeams()
-    })
-  }, [])
+  useEffect(() => { loadTeams() }, [])
 
   async function loadTeams() {
-    const { data } = await supabase.from('teams').select('*').order('created_at')
-    setTeams(data || [])
+    const { user, memberships } = await getMyMemberships()
+    setUser(user)
+    setMemberships(memberships.filter(m => m.teams).sort((a, b) => a.teams.name.localeCompare(b.teams.name)))
     setLoading(false)
+  }
+
+  function showToast(text) {
+    setToast(text)
+    setTimeout(() => setToast(''), 2000)
   }
 
   async function logout() {
     await supabase.auth.signOut()
     nav('/')
+  }
+
+  function openTeam(m) {
+    nav(isCoachRoles(m.roles) ? `/coach/team/${m.team_id}` : `/team/${m.team_id}`)
   }
 
   // Abrir modal para CREAR
@@ -74,37 +81,28 @@ export default function CoachDashboard() {
     if (logoFile) {
       const fileExt = logoFile.name.split('.').pop()
       const fileName = `${user.id}-${Date.now()}.${fileExt}`
-      const { error: uploadError } = await supabase.storage
-        .from('logos')
-        .upload(fileName, logoFile)
-      
+      const { error: uploadError } = await supabase.storage.from('logos').upload(fileName, logoFile)
       if (uploadError) {
         alert('Error subiendo imagen: ' + uploadError.message)
         setSaving(false)
         return
       }
-
-      // Obtenemos la URL pública
       const { data: publicUrlData } = supabase.storage.from('logos').getPublicUrl(fileName)
       finalLogoUrl = publicUrlData.publicUrl
     }
 
     // 2. Guardamos en la base de datos
     if (editingTeam) {
-      // Editar
-      const { error } = await supabase.from('teams').update({
-        name: teamName,
-        logo_url: finalLogoUrl
-      }).eq('id', editingTeam.id)
+      const { error } = await supabase.from('teams').update({ name: teamName, logo_url: finalLogoUrl }).eq('id', editingTeam.id)
       if (error) alert(error.message)
     } else {
-      // Crear
+      // Quien crea el equipo queda como Head Coach automáticamente (trigger en la base)
       const slug = teamName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
       const { error } = await supabase.from('teams').insert({
         name: teamName,
-        slug: slug + '-' + Math.floor(Math.random() * 1000), // Slug único
+        slug: slug + '-' + Math.floor(Math.random() * 1000),
         coach_id: user.id,
-        logo_url: finalLogoUrl
+        logo_url: finalLogoUrl,
       })
       if (error) alert(error.message)
     }
@@ -114,7 +112,7 @@ export default function CoachDashboard() {
     loadTeams()
   }
 
-  // Eliminar equipo
+  // Eliminar equipo (solo Head Coach)
   async function deleteTeam(id) {
     if (!confirm('¿Estás seguro de eliminar este equipo? Se borrarán TODOS sus jugadores, entrenamientos y estadísticas. Esta acción no se puede deshacer.')) return
     const { error } = await supabase.from('teams').delete().eq('id', id)
@@ -122,7 +120,18 @@ export default function CoachDashboard() {
     loadTeams()
   }
 
+  async function copyPinLink(team) {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/t/${team.access_token}`)
+      showToast('✅ Link copiado')
+    } catch {
+      showToast('No se pudo copiar el link')
+    }
+  }
+
   if (loading) return <div className="p-6 text-slate-400">Cargando…</div>
+
+  const coachesSomewhere = memberships.length === 0 || memberships.some(m => isCoachRoles(m.roles))
 
   return (
     <div className="max-w-2xl mx-auto p-6 space-y-6 relative">
@@ -131,72 +140,84 @@ export default function CoachDashboard() {
         <button onClick={logout} className="text-sm text-slate-400 hover:text-slate-200">Salir</button>
       </div>
 
-      <button 
-        onClick={() => nav('/coach/templates')} 
-        className="w-full py-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-semibold flex items-center justify-center gap-2"
-      >
-        📚 Directorio de Plantillas
-      </button>
+      {coachesSomewhere && (
+        <button
+          onClick={() => nav('/coach/templates')}
+          className="w-full py-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-semibold flex items-center justify-center gap-2"
+        >
+          📚 Directorio de Plantillas
+        </button>
+      )}
 
       <button onClick={openCreateModal} className="w-full py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">
         + Crear equipo
       </button>
 
-      {teams.length === 0 && <p className="text-slate-400 text-center py-8">Todavía no tenés equipos.</p>}
+      {memberships.length === 0 && (
+        <p className="text-slate-400 text-center py-8 text-sm">
+          Todavía no estás en ningún equipo. Creá uno, o abrí el link de invitación que te pasó tu coach.
+        </p>
+      )}
 
       <div className="space-y-3">
-        {teams.map(t => (
-          <div key={t.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center gap-4 hover:border-emerald-600 transition">
-            {/* Logo */}
-            <div className="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-700">
-              {t.logo_url ? (
-                <img src={t.logo_url} alt={t.name} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-lg">🏈</span>
-              )}
-            </div>
+        {memberships.map(m => {
+          const t = m.teams
+          const isCoach = isCoachRoles(m.roles)
+          const isHead = m.roles.includes('head_coach')
+          return (
+            <div key={m.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center gap-4 hover:border-emerald-600 transition">
+              {/* Logo */}
+              <div className="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-700">
+                {t.logo_url ? <img src={t.logo_url} alt={t.name} className="w-full h-full object-cover" /> : <span className="text-lg">🏈</span>}
+              </div>
 
-            {/* Info */}
-            <div className="flex-1 cursor-pointer" onClick={() => nav(`/coach/team/${t.id}`)}>
-              <p className="font-semibold">{t.name}</p>
-              <p className="text-xs text-slate-500 font-mono break-all">/t/{t.access_token}</p>
-            </div>
+              {/* Info */}
+              <div className="flex-1 cursor-pointer min-w-0" onClick={() => openTeam(m)}>
+                <p className="font-semibold">{t.name}</p>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {m.roles.map(r => (
+                    <span key={r} className={`text-[10px] px-2 py-0.5 rounded-full ${roleInfo(r).color}`}>{roleInfo(r).label}</span>
+                  ))}
+                  {m.player_id && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">
+                      Jugador{m.players?.number != null && ` #${m.players.number}`}
+                    </span>
+                  )}
+                </div>
+              </div>
 
-            {/* Acciones */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => navigator.clipboard.writeText(`${window.location.origin}/t/${t.access_token}`)}
-                className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 whitespace-nowrap"
-                title="Copiar link para jugadores"
-              >
-                🔗
-              </button>
-              <button onClick={() => openEditModal(t)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400" title="Editar equipo">
-                ✏️
-              </button>
-              <button onClick={() => deleteTeam(t.id)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-400" title="Eliminar equipo">
-                🗑️
-              </button>
+              {/* Acciones */}
+              <div className="flex items-center gap-2">
+                {isCoach && (
+                  <button onClick={() => copyPinLink(t)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700" title="Copiar link con PIN para jugadores">🔗</button>
+                )}
+                {isHead && (
+                  <>
+                    <button onClick={() => openEditModal(t)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400" title="Editar equipo">✏️</button>
+                    <button onClick={() => deleteTeam(t.id)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-400" title="Eliminar equipo">🗑️</button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-sm px-4 py-2 rounded-lg shadow-xl z-50">{toast}</div>
+      )}
 
       {/* MODAL DE CREAR / EDITAR EQUIPO */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl">
             <h2 className="text-xl font-bold">{editingTeam ? 'Editar Equipo' : 'Crear Nuevo Equipo'}</h2>
-            
+
             <form onSubmit={handleSaveTeam} className="space-y-4">
               {/* Selector de Logo */}
               <div className="flex flex-col items-center gap-2">
                 <div className="w-20 h-20 rounded-full bg-slate-800 flex items-center justify-center overflow-hidden border-2 border-slate-700 relative group cursor-pointer">
-                  {logoPreview ? (
-                    <img src={logoPreview} alt="Logo" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-3xl">🏈</span>
-                  )}
+                  {logoPreview ? <img src={logoPreview} alt="Logo" className="w-full h-full object-cover" /> : <span className="text-3xl">🏈</span>}
                   <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
                     <span className="text-xs font-medium">Subir</span>
                   </div>
@@ -208,21 +229,16 @@ export default function CoachDashboard() {
               {/* Nombre del Equipo */}
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Nombre del equipo</label>
-                <input 
-                  type="text" 
-                  required 
-                  placeholder="Ej: Tiburones Flag" 
-                  value={teamName} 
-                  onChange={e => setTeamName(e.target.value)} 
-                  className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 focus:border-emerald-500 outline-none" 
+                <input
+                  type="text" required placeholder="Ej: Tiburones Flag"
+                  value={teamName} onChange={e => setTeamName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 focus:border-emerald-500 outline-none"
                 />
               </div>
 
               {/* Botones */}
               <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 font-medium">
-                  Cancelar
-                </button>
+                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 font-medium">Cancelar</button>
                 <button disabled={saving} className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-medium disabled:opacity-50">
                   {saving ? 'Guardando…' : 'Guardar'}
                 </button>

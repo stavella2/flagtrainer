@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useMembership } from '../lib/membership'
 import DrillDesigner from '../components/DrillDesigner'
-import { getYouTubeEmbedUrl } from '../lib/utils'
+import { getYouTubeEmbedUrl, toLocalDateStr } from '../lib/utils'
 
 const BLOCK_TYPES = [
   { value: 'warmup',    label: '🔥 Calentamiento' },
@@ -15,6 +16,7 @@ const BLOCK_TYPES = [
 export default function TrainingEditor() {
   const { teamId, trainingId } = useParams()
   const nav = useNavigate()
+  const membership = useMembership(teamId)
   const [training, setTraining] = useState(null)
   const [blocks, setBlocks] = useState([])
   const [players, setPlayers] = useState([])
@@ -147,7 +149,7 @@ export default function TrainingEditor() {
     
     const nextWeek = new Date(training.date + 'T00:00')
     nextWeek.setDate(nextWeek.getDate() + 7)
-    const nextWeekStr = nextWeek.toISOString().slice(0, 10)
+    const nextWeekStr = toLocalDateStr(nextWeek)
 
     setSaving(true)
 
@@ -184,7 +186,11 @@ export default function TrainingEditor() {
     nav(`/coach/team/${teamId}/training/${newTraining.id}`)
   }
 
-  if (loading) return <div className="p-6 text-slate-400">Cargando…</div>
+  // Solo coaches pueden editar entrenamientos
+  if (!membership.loading && !membership.isCoach) {
+    return <Navigate to={membership.isMember ? `/team/${teamId}` : '/coach'} replace />
+  }
+  if (loading || membership.loading) return <div className="p-6 text-slate-400">Cargando…</div>
   if (!training) return <div className="p-6 text-red-400">Entrenamiento no encontrado</div>
 
   const totalMin = blocks.reduce((s, b) => s + (b.duration_min || 0), 0)

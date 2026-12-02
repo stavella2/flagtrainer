@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getYouTubeEmbedUrl } from '../lib/utils'
+import { getMyMemberships, isCoachRoles } from '../lib/membership'
 
 const BLOCK_TYPES = {
   warmup: '🔥 Calentamiento',
@@ -35,15 +36,26 @@ export default function Templates() {
   }
 
   async function approveTemplate(id) {
-    await supabase.from('templates').update({ status: 'approved' }).eq('id', id)
+    const { error } = await supabase.from('templates').update({ status: 'approved' }).eq('id', id)
+    if (error) return alert(error.message)
+    load()
+  }
+
+  async function rejectTemplate(id) {
+    if (!confirm('¿Rechazar esta plantilla? No va a aparecer como pública.')) return
+    const { error } = await supabase.from('templates').update({ status: 'rejected' }).eq('id', id)
+    if (error) return alert(error.message)
     load()
   }
 
   // Abrir el modal
   async function openUseTemplate(t) {
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data: teams } = await supabase.from('teams').select('id, name').eq('coach_id', user.id)
-    
+    // Equipos donde soy coach (con cualquier rol)
+    const { memberships } = await getMyMemberships()
+    const teams = memberships
+      .filter(m => isCoachRoles(m.roles) && m.teams)
+      .map(m => ({ id: m.team_id, name: m.teams.name }))
+
     if (!teams || teams.length === 0) return alert('Primero tenés que crear un equipo.')
     setUserTeams(teams)
     setSelectedTemplate(t)
@@ -115,7 +127,7 @@ export default function Templates() {
             {isAdmin && t.status === 'pending' && (
               <div className="flex gap-2 mt-3 pt-3 border-t border-slate-800">
                 <button onClick={() => approveTemplate(t.id)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded text-sm font-medium">Aprobar</button>
-                <button onClick={() => alert('Función de rechazar pendiente')} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-sm">Rechazar</button>
+                <button onClick={() => rejectTemplate(t.id)} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-sm">Rechazar</button>
               </div>
             )}
 

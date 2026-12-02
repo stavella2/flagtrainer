@@ -1,33 +1,36 @@
 import { useState, useRef } from 'react'
-import { Stage, Layer, Circle, Arrow, Line, Text, Group } from 'react-konva'
+import { Stage, Layer, Circle, Arrow, Text, Group } from 'react-konva'
+import FieldBackground from './FieldBackground'
+import { useFieldScale, FIELD_W, FIELD_H } from './useFieldScale'
+
+// Largo mínimo (en coordenadas de cancha) para que una ruta se guarde.
+// Evita flechas "fantasma" de un toque sin arrastrar.
+const MIN_ARROW_LEN = 10
 
 export default function DrillDesigner({ initialData, onChange }) {
   // Si hay datos guardados, los cargamos. Si no, empezamos vacío.
   const [items, setItems] = useState(initialData?.items || [])
   const [tool, setTool] = useState('cone') // 'cone', 'player', 'arrow', 'erase'
-  
-  const stageRef = useRef(null)
-  const isDrawing = useRef(false)
-  const currentArrow = useRef(null)
 
-  // Función para guardar los cambios hacia el componente padre
+  const { containerRef, scale } = useFieldScale()
+  const isDrawing = useRef(false)
+  const currentArrowId = useRef(null)
+
+  // Guardar los cambios hacia el componente padre
   const saveChanges = (newItems) => {
     setItems(newItems)
     onChange({ items: newItems })
   }
 
-  // Click en el lienzo
-  const handleStageClick = (e) => {
-    // Si no es click directo en el fondo, ignoramos (para no dibujar encima de un cono)
-    if (e.target !== e.target.getStage()) return
+  // Posición del puntero (mouse o dedo) en coordenadas de cancha, sin importar la escala
+  const getPos = (e) => e.target.getStage().getRelativePointerPosition()
 
-    const stage = e.target.getStage()
-    const pointerPosition = stage.getPointerPosition()
-    
-    // Coordenadas relativas (ajustadas a la escala)
-    const x = (pointerPosition.x - stage.x()) / stage.scaleX()
-    const y = (pointerPosition.y - stage.y()) / stage.scaleY()
+  const isBackground = (e) => e.target === e.target.getStage()
 
+  // Click / tap en el lienzo: agrega cono o jugador
+  const handleStageTap = (e) => {
+    if (!isBackground(e)) return
+    const { x, y } = getPos(e)
     if (tool === 'cone') {
       saveChanges([...items, { id: Date.now(), type: 'cone', x, y }])
     } else if (tool === 'player') {
@@ -35,114 +38,105 @@ export default function DrillDesigner({ initialData, onChange }) {
     }
   }
 
-  // Arrastrar elementos (conos, jugadores, flechas)
+  // Arrastrar elementos (conos, jugadores)
   const handleDragEnd = (e, id) => {
-    const newItems = items.map(item => {
-      if (item.id === id) {
-        return { ...item, x: e.target.x(), y: e.target.y() }
-      }
-      return item
-    })
-    saveChanges(newItems)
+    saveChanges(items.map(item => item.id === id ? { ...item, x: e.target.x(), y: e.target.y() } : item))
   }
 
-  // Borrar elemento con doble click o click derecho
+  // Borrar elemento tocándolo con la herramienta "Borrar"
   const handleErase = (id) => {
-    if (tool === 'erase') {
-      saveChanges(items.filter(item => item.id !== id))
-    }
+    if (tool === 'erase') saveChanges(items.filter(item => item.id !== id))
   }
 
-  // --- Lógica para dibujar flechas (arrastrar) ---
-  const handleMouseDown = (e) => {
-    if (tool !== 'arrow') return
-    if (e.target !== e.target.getStage()) return
+  // --- Dibujar rutas (arrastrar con mouse o dedo) ---
+  const handlePointerDown = (e) => {
+    if (tool !== 'arrow' || !isBackground(e)) return
     isDrawing.current = true
-    const stage = e.target.getStage()
-    const pos = stage.getPointerPosition()
-    const x = (pos.x - stage.x()) / stage.scaleX()
-    const y = (pos.y - stage.y()) / stage.scaleY()
-    
-    currentArrow.current = { id: Date.now(), type: 'arrow', points: [x, y, x, y] }
-    setItems([...items, currentArrow.current])
+    const { x, y } = getPos(e)
+    const id = Date.now()
+    currentArrowId.current = id
+    setItems(prev => [...prev, { id, type: 'arrow', points: [x, y, x, y] }])
   }
 
-  const handleMouseMove = (e) => {
+  const handlePointerMove = (e) => {
     if (!isDrawing.current || tool !== 'arrow') return
-    const stage = e.target.getStage()
-    const pos = stage.getPointerPosition()
-    const x = (pos.x - stage.x()) / stage.scaleX()
-    const y = (pos.y - stage.y()) / stage.scaleY()
-
-    const newItems = items.map(item => {
-      if (item.id === currentArrow.current.id) {
-        return { ...item, points: [item.points[0], item.points[1], x, y] }
-      }
-      return item
-    })
-    setItems(newItems)
+    const { x, y } = getPos(e)
+    setItems(prev => prev.map(item =>
+      item.id === currentArrowId.current
+        ? { ...item, points: [item.points[0], item.points[1], x, y] }
+        : item
+    ))
   }
 
-  const handleMouseUp = () => {
-    if (tool === 'arrow' && isDrawing.current) {
-      isDrawing.current = false
-      onChange({ items })
-    }
+  const handlePointerUp = () => {
+    if (!isDrawing.current) return
+    isDrawing.current = false
+    // Descartamos la ruta si quedó demasiado corta
+    const drawnId = currentArrowId.current
+    currentArrowId.current = null
+    saveChanges(items.filter(item => {
+      if (item.id !== drawnId) return true
+      const [x1, y1, x2, y2] = item.points
+      return Math.hypot(x2 - x1, y2 - y1) >= MIN_ARROW_LEN
+    }))
   }
+
+  const btn = (active, color) =>
+    `px-3 py-1.5 text-xs rounded ${active ? `${color} text-white` : 'bg-slate-700 text-slate-300'}`
 
   return (
     <div className="space-y-2">
       {/* Barra de Herramientas */}
       <div className="flex flex-wrap gap-1 bg-slate-800 p-2 rounded-t-lg border border-slate-700">
-        <button onClick={() => setTool('cone')} className={`px-3 py-1 text-xs rounded ${tool === 'cone' ? 'bg-orange-600 text-white' : 'bg-slate-700 text-slate-300'}`}>🔶 Cono</button>
-        <button onClick={() => setTool('player')} className={`px-3 py-1 text-xs rounded ${tool === 'player' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}>🏃 Jugador</button>
-        <button onClick={() => setTool('arrow')} className={`px-3 py-1 text-xs rounded ${tool === 'arrow' ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-300'}`}>➡️ Ruta</button>
-        <button onClick={() => setTool('erase')} className={`px-3 py-1 text-xs rounded ${tool === 'erase' ? 'bg-rose-600 text-white' : 'bg-slate-700 text-slate-300'}`}>🗑️ Borrar</button>
-        <button onClick={() => { if(confirm('¿Limpiar todo el dibujo?')) saveChanges([]) }} className="px-3 py-1 text-xs rounded bg-slate-900 text-rose-400 ml-auto">Limpiar</button>
+        <button type="button" onClick={() => setTool('cone')} className={btn(tool === 'cone', 'bg-orange-600')}>🔶 Cono</button>
+        <button type="button" onClick={() => setTool('player')} className={btn(tool === 'player', 'bg-blue-600')}>🏃 Jugador</button>
+        <button type="button" onClick={() => setTool('arrow')} className={btn(tool === 'arrow', 'bg-emerald-600')}>➡️ Ruta</button>
+        <button type="button" onClick={() => setTool('erase')} className={btn(tool === 'erase', 'bg-rose-600')}>🗑️ Borrar</button>
+        <button type="button" onClick={() => { if (confirm('¿Limpiar todo el dibujo?')) saveChanges([]) }} className="px-3 py-1.5 text-xs rounded bg-slate-900 text-rose-400 ml-auto">Limpiar</button>
       </div>
 
-      {/* Lienzo */}
-      <div className="bg-slate-900 border-x border-b border-slate-700 rounded-b-lg overflow-hidden flex justify-center">
-        <Stage 
-          width={400} 
-          height={300} 
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onClick={handleStageClick}
-          className="cursor-crosshair"
+      {/* Lienzo: touch-action none evita que la página se desplace mientras se dibuja con el dedo */}
+      <div
+        ref={containerRef}
+        className="w-full bg-slate-900 border-x border-b border-slate-700 rounded-b-lg overflow-hidden flex justify-center cursor-crosshair"
+        style={{ touchAction: 'none' }}
+      >
+        <Stage
+          width={FIELD_W * scale}
+          height={FIELD_H * scale}
+          scaleX={scale}
+          scaleY={scale}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          onClick={handleStageTap}
+          onTap={handleStageTap}
         >
           <Layer>
-            {/* Fondo de la cancha (Líneas simples) */}
-            <Line points={[0, 150, 400, 150]} stroke="#334155" strokeWidth={2} dash={[10, 5]} />
-            <Text text="MEDIA CANCHA" x={10} y={10} fontSize={12} fill="#475569" />
-            <Text text="END ZONE" x={150} y={270} fontSize={12} fill="#475569" />
+            <FieldBackground />
 
-            {/* Renderizado de elementos */}
             {items.map((item) => {
+              const common = {
+                draggable: tool !== 'erase' && tool !== 'arrow',
+                onDragEnd: (e) => handleDragEnd(e, item.id),
+                onClick: () => handleErase(item.id),
+                onTap: () => handleErase(item.id),
+              }
               if (item.type === 'cone') {
                 return (
                   <Circle
-                    key={item.id}
-                    x={item.x} y={item.y} radius={8}
+                    key={item.id} {...common}
+                    x={item.x} y={item.y} radius={8} hitStrokeWidth={16}
                     fill="#ea580c" stroke="#c2410c" strokeWidth={2}
-                    draggable={tool === 'erase' ? false : true}
-                    onDragEnd={(e) => handleDragEnd(e, item.id)}
-                    onClick={() => handleErase(item.id)}
                   />
                 )
               }
               if (item.type === 'player') {
                 return (
-                  <Group
-                    key={item.id}
-                    x={item.x} y={item.y}
-                    draggable={tool === 'erase' ? false : true}
-                    onDragEnd={(e) => handleDragEnd(e, item.id)}
-                    onClick={() => handleErase(item.id)}
-                  >
+                  <Group key={item.id} {...common} x={item.x} y={item.y}>
                     <Circle radius={12} fill="#2563eb" stroke="#1d4ed8" strokeWidth={2} />
-                    <Text text="J" x={-4} y={-6} fontSize={14} fill="white" fontStyle="bold" />
+                    <Text text="J" x={-4} y={-6} fontSize={14} fill="white" fontStyle="bold" listening={false} />
                   </Group>
                 )
               }
@@ -151,9 +145,10 @@ export default function DrillDesigner({ initialData, onChange }) {
                   <Arrow
                     key={item.id}
                     points={item.points}
-                    stroke="#10b981" strokeWidth={3} fill="#10b981"
+                    stroke="#10b981" strokeWidth={3} fill="#10b981" hitStrokeWidth={18}
                     pointerLength={10} pointerWidth={10}
                     onClick={() => handleErase(item.id)}
+                    onTap={() => handleErase(item.id)}
                   />
                 )
               }
@@ -162,7 +157,7 @@ export default function DrillDesigner({ initialData, onChange }) {
           </Layer>
         </Stage>
       </div>
-      <p className="text-[10px] text-slate-500 text-center">Elegí una herramienta arriba, hacé click en la cancha para agregar, o arrastrá para dibujar rutas.</p>
+      <p className="text-[10px] text-slate-500 text-center">Elegí una herramienta, tocá la cancha para agregar, o arrastrá para dibujar rutas.</p>
     </div>
   )
 }

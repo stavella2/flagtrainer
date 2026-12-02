@@ -4,17 +4,33 @@ import CoachDashboard from './pages/CoachDashboard'
 import TeamDetail from './pages/TeamDetail'
 import TrainingEditor from './pages/TrainingEditor'
 import PlayerView from './pages/PlayerView'
+import PlayerHome from './pages/PlayerHome'
+import JoinPage from './pages/JoinPage'
 import Templates from './pages/Templates'
+import PlaybookPage from './pages/PlaybookPage'
+import PlayEditor from './pages/PlayEditor'
+import WristbandPage from './pages/WristbandPage'
+import RequireAuth from './components/RequireAuth'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<CoachLogin />} />
-      <Route path="/coach" element={<CoachDashboard />} />
-      <Route path="/coach/team/:teamId" element={<TeamDetail />} />
-      <Route path="/coach/team/:teamId/training/:trainingId" element={<TrainingEditor />} />
+      <Route path="/join/:code" element={<JoinPage />} />
+      {/* Link viejo con PIN (se mantiene mientras los jugadores pasan a tener cuenta) */}
       <Route path="/t/:token" element={<PlayerView />} />
-      <Route path="/coach/templates" element={<Templates />} />
+
+      {/* Requieren sesión iniciada */}
+      <Route element={<RequireAuth />}>
+        <Route path="/coach" element={<CoachDashboard />} />
+        <Route path="/coach/team/:teamId" element={<TeamDetail />} />
+        <Route path="/coach/team/:teamId/training/:trainingId" element={<TrainingEditor />} />
+        <Route path="/coach/templates" element={<Templates />} />
+        <Route path="/team/:teamId" element={<PlayerHome />} />
+        <Route path="/team/:teamId/playbook" element={<PlaybookPage />} />
+        <Route path="/team/:teamId/plays/:playId" element={<PlayEditor />} />
+        <Route path="/team/:teamId/playbook/:playbookId/wristband" element={<WristbandPage />} />
+      </Route>
     </Routes>
   )
 }

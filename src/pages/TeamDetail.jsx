@@ -1,17 +1,24 @@
 import { useEffect, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { toLocalDateStr } from '../lib/utils'
+import { useMembership, createInvite, shareLink } from '../lib/membership'
+import StaffPanel from '../components/StaffPanel'
 
 export default function TeamDetail() {
   const { teamId } = useParams()
   const nav = useNavigate()
+  const membership = useMembership(teamId)
   const [team, setTeam] = useState(null)
   const [tab, setTab] = useState('players')
   const [players, setPlayers] = useState([])
   const [trainings, setTrainings] = useState([])
   const [attendanceRecords, setAttendanceRecords] = useState([])
+  const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(true)
-  
+  const [toast, setToast] = useState('')
+  const [invitingId, setInvitingId] = useState(null)
+
   const [newPlayer, setNewPlayer] = useState({ name: '', number: '', position: '', pin: '' })
   const [editingId, setEditingId] = useState(null)
   const [expandedPlayer, setExpandedPlayer] = useState(null)
@@ -23,11 +30,13 @@ export default function TeamDetail() {
 
   async function load() {
     setLoading(true)
-    const [{ data: t }, { data: p }, { data: tr }] = await Promise.all([
+    const [{ data: t }, { data: p }, { data: tr }, { data: m }] = await Promise.all([
       supabase.from('teams').select('*').eq('id', teamId).single(),
       supabase.from('players').select('*').eq('team_id', teamId).order('name'),
       supabase.from('trainings').select('*').eq('team_id', teamId).order('date', { ascending: false }),
+      supabase.from('team_members').select('id, user_id, roles, player_id, profiles(full_name)').eq('team_id', teamId),
     ])
+    setMembers(m || [])
     
     const { data: att } = await supabase
       .from('attendance')
@@ -41,13 +50,14 @@ export default function TeamDetail() {
 
   async function handleSubmitPlayer(e) {
     e.preventDefault()
-    if (!newPlayer.name.trim() || !newPlayer.pin.trim()) return alert('El nombre y el PIN son obligatorios')
-    
+    if (!newPlayer.name.trim()) return alert('El nombre es obligatorio')
+
     const playerData = {
       name: newPlayer.name.trim(),
       number: newPlayer.number ? parseInt(newPlayer.number) : null,
       position: newPlayer.position || null,
-      pin: newPlayer.pin,
+      // El PIN es opcional: solo lo usa el link viejo /t/... (los jugadores con cuenta no lo necesitan)
+      pin: newPlayer.pin.trim() || null,
     }
 
     if (editingId) {
@@ -82,7 +92,7 @@ export default function TeamDetail() {
 
   async function createTraining() {
     const { data, error } = await supabase.from('trainings').insert({
-      team_id: teamId, date: new Date().toISOString().slice(0, 10), status: 'draft',
+      team_id: teamId, date: toLocalDateStr(), status: 'draft',
     }).select().single()
     if (error) return alert(error.message)
     nav(`/coach/team/${teamId}/training/${data.id}`)
@@ -110,8 +120,33 @@ export default function TeamDetail() {
     return { total, present, absent, injured, percentage, streak }
   }
 
-  if (loading) return <div className="p-6 text-slate-400">Cargando…</div>
+  function notify(text) {
+    setToast(text)
+    setTimeout(() => setToast(''), 2500)
+  }
+
+  // Genera un link de invitación personal para que el jugador cree su cuenta
+  async function invitePlayer(p) {
+    setInvitingId(p.id)
+    try {
+      const link = await createInvite({ teamId, playerId: p.id })
+      const r = await shareLink(link, `${p.name}, sumate a ${team.name} en FlagTrainer`)
+      if (r === 'copied') notify(`✅ Link para ${p.name} copiado. Mandáselo por WhatsApp.`)
+      else if (r === 'failed') prompt('Copiá este link y mandáselo:', link)
+    } catch (e) {
+      alert(e.message)
+    }
+    setInvitingId(null)
+  }
+
+  // Solo coaches: si un jugador entra acá, lo mandamos a su vista
+  if (!membership.loading && !membership.isCoach) {
+    return <Navigate to={membership.isMember ? `/team/${teamId}` : '/coach'} replace />
+  }
+  if (loading || membership.loading) return <div className="p-6 text-slate-400">Cargando…</div>
   if (!team) return <div className="p-6 text-red-400">Equipo no encontrado</div>
+
+  const coachCount = members.filter(m => m.roles.length > 0).length
 
   return (
     <div className="max-w-2xl mx-auto p-6 space-y-5">
@@ -131,7 +166,30 @@ export default function TeamDetail() {
       <div className="flex gap-2">
         <button onClick={() => setTab('players')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'players' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Jugadores ({players.length})</button>
         <button onClick={() => setTab('trainings')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'trainings' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Entrenamientos ({trainings.length})</button>
+        <button onClick={() => setTab('staff')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'staff' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Staff ({coachCount})</button>
       </div>
+
+      <button onClick={() => nav(`/team/${teamId}/playbook`)} className="w-full py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
+        📘 Playbook · ofensiva y defensa
+      </button>
+
+      {membership.playerId && (
+        <button onClick={() => nav(`/team/${teamId}`)} className="w-full text-xs py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200">
+          🏃 Ver mi vista de jugador
+        </button>
+      )}
+
+      {tab === 'staff' && (
+        <StaffPanel
+          teamId={teamId}
+          teamName={team.name}
+          members={members}
+          isHead={membership.isHead}
+          currentUserId={membership.userId}
+          onChange={load}
+          notify={notify}
+        />
+      )}
 
       {tab === 'players' && (
         <>
@@ -146,7 +204,7 @@ export default function TeamDetail() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input placeholder="#" type="number" value={newPlayer.number} onChange={e => setNewPlayer({ ...newPlayer, number: e.target.value })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
-              <input placeholder="PIN de 4 dígitos" type="text" maxLength={4} required value={newPlayer.pin} onChange={e => setNewPlayer({ ...newPlayer, pin: e.target.value.replace(/\D/g, '') })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+              <input placeholder="PIN (opcional, link viejo)" type="text" inputMode="numeric" maxLength={4} value={newPlayer.pin} onChange={e => setNewPlayer({ ...newPlayer, pin: e.target.value.replace(/\D/g, '') })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
             </div>
             <button className={`w-full py-2 mt-2 rounded-lg font-medium transition ${editingId ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}>
               {editingId ? 'Guardar Cambios' : '+ Agregar'}
@@ -159,6 +217,7 @@ export default function TeamDetail() {
               const isExpanded = expandedPlayer === p.id
               const isInjured = p.injured_until && new Date(p.injured_until) >= new Date(new Date().setHours(0,0,0,0))
               const isEditingThisInjury = editingInjury === p.id
+              const hasAccount = members.some(m => m.player_id === p.id)
 
               return (
                 <div key={p.id} className={`border rounded-xl overflow-hidden transition ${isInjured ? 'bg-rose-950/20 border-rose-900' : 'bg-slate-900 border-slate-800'}`}>
@@ -168,11 +227,15 @@ export default function TeamDetail() {
                         {p.number && <span className="bg-slate-800 text-slate-300 text-xs px-2 py-0.5 rounded">#{p.number}</span>}
                         {p.name}
                         {isInjured && <span className="text-rose-400 text-xs font-normal">| 🤕 Lesionado</span>}
-                        <span className="text-xs text-slate-500 font-normal">| PIN: {p.pin}</span>
+                        {p.pin && <span className="text-xs text-slate-500 font-normal">| PIN: {p.pin}</span>}
                       </p>
+                      {hasAccount && <p className="text-[10px] text-emerald-400 mt-1">📱 Tiene cuenta</p>}
                       {p.position && <p className="text-xs text-slate-500 mt-1">{p.position}</p>}
                     </div>
                     <div className="flex items-center gap-1">
+                      {!hasAccount && (
+                        <button onClick={() => invitePlayer(p)} disabled={invitingId === p.id} className="text-xs bg-slate-800 hover:bg-slate-700 text-sky-400 px-2 py-1.5 rounded transition disabled:opacity-50" title="Invitar a crear su cuenta">📲</button>
+                      )}
                       <button onClick={() => setExpandedPlayer(isExpanded ? null : p.id)} className={`text-xs px-2 py-1.5 rounded transition ${isExpanded ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>📊</button>
                       <button onClick={() => handleEditClick(p)} className="text-xs bg-slate-800 hover:bg-slate-700 text-amber-400 px-2 py-1.5 rounded transition">✏️</button>
                       <button onClick={() => setEditingInjury(isEditingThisInjury ? null : p.id)} className={`text-xs px-2 py-1.5 rounded transition ${isInjured ? 'bg-rose-900 text-rose-200 hover:bg-rose-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400'}`} title="Marcar lesión">🤕</button>
@@ -240,6 +303,10 @@ export default function TeamDetail() {
             ))}
           </div>
         </>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-sm px-4 py-2 rounded-lg shadow-xl z-50 max-w-[90vw] text-center">{toast}</div>
       )}
     </div>
   )

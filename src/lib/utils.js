@@ -1,3 +1,12 @@
+// Fecha en formato YYYY-MM-DD según la hora LOCAL (no UTC).
+// toISOString() usa UTC: en Argentina, después de las 21 hs devolvía la fecha de mañana.
+export function toLocalDateStr(date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 export function getYouTubeEmbedUrl(url) {
   if (!url) return null;
   
@@ -29,8 +38,9 @@ export function getGoogleCalendarUrl(training, teamName) {
     startTime = training.start_time.replace(/:/g, '') + '00';
     // Calculamos la hora de fin sumando 1 hora
     const [h, m] = training.start_time.split(':');
-    const endHour = (parseInt(h) + 1).toString().padStart(2, '0');
-    endTime = endHour + m + '00';
+    const hour = parseInt(h);
+    // Si empieza a las 23 hs, terminamos a las 23:59 para no generar una hora "24" inválida
+    endTime = hour >= 23 ? '235900' : (hour + 1).toString().padStart(2, '0') + m + '00';
   }
   
   const dates = `${dateClean}T${startTime}/${dateClean}T${endTime}`;
