@@ -172,9 +172,14 @@ export default function TeamDetail() {
 
       <CommsButtons teamId={teamId} isCoach />
 
-      <button onClick={() => nav(`/team/${teamId}/playbook`)} className="w-full py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
-        📘 Playbook · ofensiva y defensa
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={() => nav(`/team/${teamId}/playbook`)} className="py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
+          📘 Playbook
+        </button>
+        <button onClick={() => nav(`/coach/team/${teamId}/ratings`)} className="py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
+          📊 Habilidades
+        </button>
+      </div>
 
       {membership.playerId && (
         <button onClick={() => nav(`/team/${teamId}`)} className="w-full text-xs py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200">

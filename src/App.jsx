@@ -12,6 +12,8 @@ import PlayEditor from './pages/PlayEditor'
 import WristbandPage from './pages/WristbandPage'
 import NewsPage from './pages/NewsPage'
 import ChatPage from './pages/ChatPage'
+import RatingsPage from './pages/RatingsPage'
+import PlayerRatingsPage from './pages/PlayerRatingsPage'
 import RequireAuth from './components/RequireAuth'
 
 export default function App() {
@@ -28,6 +30,8 @@ export default function App() {
         <Route path="/coach/team/:teamId" element={<TeamDetail />} />
         <Route path="/coach/team/:teamId/training/:trainingId" element={<TrainingEditor />} />
         <Route path="/coach/templates" element={<Templates />} />
+        <Route path="/coach/team/:teamId/ratings" element={<RatingsPage />} />
+        <Route path="/coach/team/:teamId/ratings/:playerId" element={<PlayerRatingsPage />} />
         <Route path="/team/:teamId" element={<PlayerHome />} />
         <Route path="/team/:teamId/playbook" element={<PlaybookPage />} />
         <Route path="/team/:teamId/plays/:playId" element={<PlayEditor />} />
