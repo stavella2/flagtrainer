@@ -159,6 +159,9 @@ export default function PlaybookPage() {
             {canEditSide(m.roles, tab) && (
               <button onClick={() => createPlay(tab)} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold whitespace-nowrap">+ Nueva</button>
             )}
+            {filtered.length > 0 && (
+              <button onClick={() => nav(`/team/${teamId}/print?side=${tab}`)} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm whitespace-nowrap" title="Imprimir / PDF (muñequera o fichas)">🖨️</button>
+            )}
             {tab === 'offense' && canEditSide(m.roles, 'offense') && (
               <button onClick={() => nav(`/team/${teamId}/generator`)} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold whitespace-nowrap" title="Generador de jugadas">✨ Generar</button>
             )}
@@ -234,8 +237,8 @@ export default function PlaybookPage() {
                 )}
 
                 {inBook.length > 0 && (
-                  <button onClick={() => nav(`/team/${teamId}/playbook/${pb.id}/wristband`)} className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold">
-                    🖨️ Imprimir para la muñequera (PDF)
+                  <button onClick={() => nav(`/team/${teamId}/print?playbook=${pb.id}`)} className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold">
+                    🖨️ Imprimir / PDF · muñequera o fichas con notas
                   </button>
                 )}
 

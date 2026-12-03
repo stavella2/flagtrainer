@@ -101,7 +101,10 @@ export default function PlayEditor() {
   if (!editable) {
     return (
       <div className="max-w-xl mx-auto p-5 space-y-4">
-        <button onClick={() => nav(`/team/${teamId}/playbook`)} className="text-sm text-slate-400 hover:text-slate-200">← Playbook</button>
+        <div className="flex items-center justify-between">
+          <button onClick={() => nav(`/team/${teamId}/playbook`)} className="text-sm text-slate-400 hover:text-slate-200">← Playbook</button>
+          <button onClick={() => nav(`/team/${teamId}/print?play=${play.id}&mode=sheets`)} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">📄 PDF</button>
+        </div>
         <div>
           <p className="text-xs text-slate-500">{sideLabel}{play.formation && ` · ${play.formation}`}</p>
           <h1 className="text-2xl font-bold">{play.name}</h1>
@@ -131,6 +134,7 @@ export default function PlayEditor() {
           >
             {saving ? 'Guardando…' : dirty ? '💾 Guardar' : '✓ Guardado'}
           </button>
+          <button onClick={async () => { await saveNow(); nav(`/team/${teamId}/print?play=${play.id}&mode=sheets`) }} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded" title="Ficha en PDF con notas">📄</button>
           <button onClick={duplicate} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">📑 Duplicar</button>
           <button onClick={remove} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-rose-400">🗑️</button>
         </div>

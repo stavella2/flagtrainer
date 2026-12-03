@@ -27,6 +27,7 @@ export default function PlayerHome() {
   const [next, setNext] = useState(null)
   const [myRsvp, setMyRsvp] = useState(null)
   const [history, setHistory] = useState([])
+  const [linkedPlays, setLinkedPlays] = useState({})
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState('')
 
@@ -69,6 +70,13 @@ export default function PlayerHome() {
         supabase.from('attendance').select('training_id, status').eq('player_id', playerId).in('training_id', ids),
       ])
       rsvps = r || []; attendance = a || []
+    }
+
+    // Jugadas del playbook asociadas a los bloques del próximo entrenamiento
+    const playIds = [...new Set((nextTraining?.blocks || []).flatMap(b => b.play_ids || []))]
+    if (playIds.length) {
+      const { data: lp } = await supabase.from('plays').select('id, name, diagram').in('id', playIds)
+      setLinkedPlays(Object.fromEntries((lp || []).map(x => [x.id, x])))
     }
 
     setTeam(t)
@@ -169,7 +177,7 @@ export default function PlayerHome() {
               </a>
             </div>
             {next.notes && <p className="text-xs text-slate-300 bg-slate-800/30 p-2 rounded whitespace-pre-line">{next.notes}</p>}
-            <TrainingBlocks blocks={next.blocks} />
+            <TrainingBlocks blocks={next.blocks} plays={linkedPlays} />
           </div>
 
           {/* ASISTENCIA Y LESIÓN */}

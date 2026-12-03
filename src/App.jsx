@@ -15,6 +15,8 @@ import ChatPage from './pages/ChatPage'
 import RatingsPage from './pages/RatingsPage'
 import PlayerRatingsPage from './pages/PlayerRatingsPage'
 import GeneratorPage from './pages/GeneratorPage'
+import PrintPage from './pages/PrintPage'
+import TrainingLive from './pages/TrainingLive'
 import RequireAuth from './components/RequireAuth'
 
 export default function App() {
@@ -30,6 +32,7 @@ export default function App() {
         <Route path="/coach" element={<CoachDashboard />} />
         <Route path="/coach/team/:teamId" element={<TeamDetail />} />
         <Route path="/coach/team/:teamId/training/:trainingId" element={<TrainingEditor />} />
+        <Route path="/coach/team/:teamId/training/:trainingId/live" element={<TrainingLive />} />
         <Route path="/coach/templates" element={<Templates />} />
         <Route path="/coach/team/:teamId/ratings" element={<RatingsPage />} />
         <Route path="/coach/team/:teamId/ratings/:playerId" element={<PlayerRatingsPage />} />
@@ -37,6 +40,7 @@ export default function App() {
         <Route path="/team/:teamId/playbook" element={<PlaybookPage />} />
         <Route path="/team/:teamId/plays/:playId" element={<PlayEditor />} />
         <Route path="/team/:teamId/generator" element={<GeneratorPage />} />
+        <Route path="/team/:teamId/print" element={<PrintPage />} />
         <Route path="/team/:teamId/playbook/:playbookId/wristband" element={<WristbandPage />} />
         <Route path="/team/:teamId/news" element={<NewsPage />} />
         <Route path="/team/:teamId/chat/:channel" element={<ChatPage />} />

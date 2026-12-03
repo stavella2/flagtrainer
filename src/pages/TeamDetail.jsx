@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { toLocalDateStr } from '../lib/utils'
+import { toLocalDateStr, TRAINING_STATUS, formatTrainingDate } from '../lib/utils'
 import { useMembership, createInvite, shareLink } from '../lib/membership'
 import StaffPanel from '../components/StaffPanel'
 import CommsButtons from '../components/CommsButtons'
@@ -16,9 +16,13 @@ export default function TeamDetail() {
   const [trainings, setTrainings] = useState([])
   const [attendanceRecords, setAttendanceRecords] = useState([])
   const [members, setMembers] = useState([])
+  const [trainingRsvps, setTrainingRsvps] = useState([])
+  const [showPast, setShowPast] = useState(false)
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState('')
   const [invitingId, setInvitingId] = useState(null)
+  const [showInvites, setShowInvites] = useState(false)
+  const [invitedNow, setInvitedNow] = useState([])   // a quiénes ya les mandé link en esta visita
 
   const [newPlayer, setNewPlayer] = useState({ name: '', number: '', position: '', pin: '' })
   const [editingId, setEditingId] = useState(null)
@@ -44,6 +48,14 @@ export default function TeamDetail() {
       .select('*, trainings!inner(team_id, status)')
       .eq('trainings.team_id', teamId)
       .eq('trainings.status', 'done')
+
+    // Confirmaciones de los próximos entrenamientos publicados (para mostrar cuántos van)
+    const today = toLocalDateStr()
+    const upcomingIds = (tr || []).filter(x => x.status === 'published' && x.date >= today).map(x => x.id)
+    const { data: rs } = upcomingIds.length
+      ? await supabase.from('rsvps').select('training_id, status').in('training_id', upcomingIds)
+      : { data: [] }
+    setTrainingRsvps(rs || [])
 
     setTeam(t); setPlayers(p || []); setTrainings(tr || []); setAttendanceRecords(att || [])
     setLoading(false)
@@ -134,6 +146,7 @@ export default function TeamDetail() {
       const r = await shareLink(link, `${p.name}, sumate a ${team.name} en FlagTrainer`)
       if (r === 'copied') notify(`✅ Link para ${p.name} copiado. Mandáselo por WhatsApp.`)
       else if (r === 'failed') prompt('Copiá este link y mandáselo:', link)
+      if (r !== 'cancelled') setInvitedNow(list => [...new Set([...list, p.id])])
     } catch (e) {
       alert(e.message)
     }
@@ -201,6 +214,45 @@ export default function TeamDetail() {
 
       {tab === 'players' && (
         <>
+          {/* INVITACIONES */}
+          {players.length > 0 && (() => {
+            const pending = players.filter(p => !members.some(m => m.player_id === p.id))
+            return (
+              <div className="bg-sky-950/40 border border-sky-800 rounded-xl p-3 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">📱 {players.length - pending.length} de {players.length} jugadores tienen cuenta</p>
+                    {pending.length > 0 && <p className="text-[11px] text-slate-400">Invitalos para que confirmen asistencia, vean el playbook y usen el chat.</p>}
+                  </div>
+                  {pending.length > 0 && (
+                    <button onClick={() => setShowInvites(s => !s)} className="shrink-0 text-sm px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">
+                      {showInvites ? 'Cerrar' : '📲 Invitar'}
+                    </button>
+                  )}
+                </div>
+                {showInvites && pending.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-slate-400 leading-snug">
+                      Cada jugador recibe un <strong>link personal</strong>: lo abre, crea su cuenta con su email y queda vinculado a su ficha (con sus estadísticas).
+                      En el celular se abre el menú para mandarlo por WhatsApp; en la compu se copia. Vence en 7 días y sirve para una sola persona.
+                    </p>
+                    {pending.map(p => (
+                      <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-900 rounded-lg px-3 py-2">
+                        <span className="text-sm">{p.number != null && <span className="text-slate-500">#{p.number} </span>}{p.name}</span>
+                        <button
+                          onClick={() => invitePlayer(p)} disabled={invitingId === p.id}
+                          className={`text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50 ${invitedNow.includes(p.id) ? 'bg-slate-800 text-sky-300' : 'bg-sky-600 hover:bg-sky-500 text-white'}`}
+                        >
+                          {invitingId === p.id ? 'Generando…' : invitedNow.includes(p.id) ? '✓ Enviado · otra vez' : 'Enviar link'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
           <form onSubmit={handleSubmitPlayer} className={`border rounded-xl p-4 space-y-3 transition ${editingId ? 'bg-amber-950/30 border-amber-600' : 'bg-slate-900 border-slate-800'}`}>
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
               <p className="text-sm font-medium">{editingId ? '✏️ Editando jugador' : 'Agregar jugador'}</p>
@@ -242,7 +294,7 @@ export default function TeamDetail() {
                     </div>
                     <div className="flex items-center gap-1">
                       {!hasAccount && (
-                        <button onClick={() => invitePlayer(p)} disabled={invitingId === p.id} className="text-xs bg-slate-800 hover:bg-slate-700 text-sky-400 px-2 py-1.5 rounded transition disabled:opacity-50" title="Invitar a crear su cuenta">📲</button>
+                        <button onClick={() => invitePlayer(p)} disabled={invitingId === p.id} className="text-xs bg-sky-900/60 hover:bg-sky-800 text-sky-300 px-2 py-1.5 rounded transition disabled:opacity-50" title="Mandarle el link para que cree su cuenta">📲 Invitar</button>
                       )}
                       <button onClick={() => setExpandedPlayer(isExpanded ? null : p.id)} className={`text-xs px-2 py-1.5 rounded transition ${isExpanded ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>📊</button>
                       <button onClick={() => handleEditClick(p)} className="text-xs bg-slate-800 hover:bg-slate-700 text-amber-400 px-2 py-1.5 rounded transition">✏️</button>
@@ -295,23 +347,49 @@ export default function TeamDetail() {
         </>
       )}
 
-      {tab === 'trainings' && (
-        <>
-          <button onClick={createTraining} className="w-full py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">+ Nuevo entrenamiento</button>
-          <div className="space-y-2">
-            {trainings.map(t => (
-              <div key={t.id} onClick={() => nav(`/coach/team/${teamId}/training/${t.id}`)} className="bg-slate-900 border border-slate-800 rounded-xl p-4 cursor-pointer hover:border-emerald-600 transition">
-                <div className="flex items-center justify-between">
-                  <p className="font-medium">{new Date(t.date + 'T00:00').toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-                  <span className={`text-xs px-2 py-1 rounded-full ${t.status === 'published' ? 'bg-emerald-900 text-emerald-300' : t.status === 'done' ? 'bg-slate-700 text-slate-300' : 'bg-amber-900 text-amber-300'}`}>{t.status}</span>
-                </div>
-                {t.start_time && <p className="text-sm text-slate-400 mt-1">{t.start_time.slice(0,5)}</p>}
-                {t.location && <p className="text-sm text-slate-400">📍 {t.location}</p>}
+      {tab === 'trainings' && (() => {
+        const today = toLocalDateStr()
+        const upcoming = trainings.filter(t => t.date >= today).sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')))
+        const past = trainings.filter(t => t.date < today)
+        const card = (t) => {
+          const st = TRAINING_STATUS[t.status] || TRAINING_STATUS.draft
+          const rs = trainingRsvps.filter(r => r.training_id === t.id)
+          const count = (v) => rs.filter(r => r.status === v).length
+          return (
+            <div key={t.id} onClick={() => nav(`/coach/team/${teamId}/training/${t.id}`)} className="bg-slate-900 border border-slate-800 rounded-xl p-4 cursor-pointer hover:border-emerald-600 transition">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-medium">{formatTrainingDate(t.date)}</p>
+                <span className={`text-xs px-2 py-1 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
               </div>
-            ))}
-          </div>
-        </>
-      )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm text-slate-400">
+                {t.start_time && <span>🕐 {t.start_time.slice(0, 5)}</span>}
+                {t.location && <span>📍 {t.location}</span>}
+                {t.status === 'published' && t.date >= today && (
+                  <span className="text-xs ml-auto">✅ {count('yes')} · ❔ {count('maybe')} · ❌ {count('no')} · ⏳ {Math.max(0, players.filter(p => p.active !== false).length - rs.length)}</span>
+                )}
+              </div>
+            </div>
+          )
+        }
+        return (
+          <>
+            <button onClick={createTraining} className="w-full py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">+ Nuevo entrenamiento</button>
+            <div className="space-y-2">
+              <p className="text-xs text-slate-500 uppercase tracking-wide">Próximos</p>
+              {upcoming.length === 0 && <p className="text-sm text-slate-500 text-center py-4">No hay entrenamientos programados.</p>}
+              {upcoming.map(card)}
+            </div>
+            {past.length > 0 && (
+              <div className="space-y-2">
+                <button onClick={() => setShowPast(s => !s)} className="w-full flex items-center justify-between text-xs text-slate-500 uppercase tracking-wide py-1">
+                  <span>Anteriores ({past.length})</span><span>{showPast ? '▲' : '▼'}</span>
+                </button>
+                {showPast && past.map(card)}
+              </div>
+            )}
+          </>
+        )
+      })()}
 
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-sm px-4 py-2 rounded-lg shadow-xl z-50 max-w-[90vw] text-center">{toast}</div>

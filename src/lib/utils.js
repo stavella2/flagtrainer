@@ -51,3 +51,23 @@ export function getGoogleCalendarUrl(training, teamName) {
 
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}&details=${details}&location=${location}`;
 }
+// Estados de un entrenamiento, en castellano y con su color
+export const TRAINING_STATUS = {
+  draft:     { label: 'Borrador',  cls: 'bg-amber-900 text-amber-300' },
+  published: { label: 'Publicado', cls: 'bg-emerald-900 text-emerald-300' },
+  done:      { label: 'Realizado', cls: 'bg-slate-700 text-slate-300' },
+}
+
+// "18:30" + minutos → "18:45"
+export function addMinutes(hhmm, minutes) {
+  if (!hhmm) return null
+  const [h, m] = hhmm.split(':').map(Number)
+  const total = (h * 60 + m + minutes) % (24 * 60)
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+// "Viernes, 4 de diciembre" (solo la primera letra en mayúscula)
+export function formatTrainingDate(date, opts = { weekday: 'long', day: 'numeric', month: 'long' }) {
+  const txt = new Date(date + 'T00:00').toLocaleDateString('es', opts)
+  return txt.charAt(0).toUpperCase() + txt.slice(1)
+}

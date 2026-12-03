@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { getYouTubeEmbedUrl } from '../lib/utils'
 import DrillViewer from './DrillViewer'
+import PlayViewer from './play/PlayViewer'
 
 export const BLOCK_LABELS = {
-  warmup: '🔥 Calentamiento', drill: '🎯 Drills', offense: '⚔️ Ofensiva',
-  defense: '🛡️ Defensiva', scrimmage: '🏈 Scrimmage',
+  talk: '🗣️ Charla', warmup: '🔥 Calentamiento', drill: '🎯 Drills', offense: '⚔️ Ofensiva',
+  defense: '🛡️ Defensiva', scrimmage: '🏈 Scrimmage', cooldown: '🧘 Vuelta a la calma',
 }
 
-// Lista de bloques de un entrenamiento, desplegables (vista del jugador)
-export default function TrainingBlocks({ blocks }) {
+// Lista de bloques de un entrenamiento, desplegables (vista del jugador).
+// plays: { id: jugada } con las jugadas del playbook asociadas a los bloques (opcional)
+export default function TrainingBlocks({ blocks, plays = {} }) {
   const [openBlock, setOpenBlock] = useState(null)
 
   return (
@@ -16,7 +18,8 @@ export default function TrainingBlocks({ blocks }) {
       {blocks.map(b => {
         const isOpen = openBlock === b.id
         const hasDiagram = b.diagram?.items?.length > 0
-        const hasDetails = b.description || b.video_url || hasDiagram
+        const linked = (b.play_ids || []).map(id => plays[id]).filter(Boolean)
+        const hasDetails = b.description || b.video_url || hasDiagram || linked.length > 0
         const embedUrl = b.video_url ? getYouTubeEmbedUrl(b.video_url) : null
 
         return (
@@ -43,6 +46,20 @@ export default function TrainingBlocks({ blocks }) {
                   <div>
                     <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-1">Pizarra del ejercicio</p>
                     <DrillViewer data={b.diagram} />
+                  </div>
+                )}
+
+                {linked.length > 0 && (
+                  <div>
+                    <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-1">Jugadas que vamos a practicar</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {linked.map(p => (
+                        <div key={p.id} className="bg-slate-950 border border-slate-800 rounded-lg overflow-hidden">
+                          <PlayViewer diagram={p.diagram} maxScale={1} className="rounded-none border-0" />
+                          <p className="text-xs font-medium px-2 py-1 truncate">{p.name}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
