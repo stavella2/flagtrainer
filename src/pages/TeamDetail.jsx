@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { toLocalDateStr } from '../lib/utils'
 import { useMembership, createInvite, shareLink } from '../lib/membership'
 import StaffPanel from '../components/StaffPanel'
+import CommsButtons from '../components/CommsButtons'
 
 export default function TeamDetail() {
   const { teamId } = useParams()
@@ -168,6 +169,8 @@ export default function TeamDetail() {
         <button onClick={() => setTab('trainings')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'trainings' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Entrenamientos ({trainings.length})</button>
         <button onClick={() => setTab('staff')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'staff' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Staff ({coachCount})</button>
       </div>
+
+      <CommsButtons teamId={teamId} isCoach />
 
       <button onClick={() => nav(`/team/${teamId}/playbook`)} className="w-full py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
         📘 Playbook · ofensiva y defensa

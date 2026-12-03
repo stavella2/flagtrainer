@@ -10,6 +10,8 @@ import Templates from './pages/Templates'
 import PlaybookPage from './pages/PlaybookPage'
 import PlayEditor from './pages/PlayEditor'
 import WristbandPage from './pages/WristbandPage'
+import NewsPage from './pages/NewsPage'
+import ChatPage from './pages/ChatPage'
 import RequireAuth from './components/RequireAuth'
 
 export default function App() {
@@ -30,6 +32,8 @@ export default function App() {
         <Route path="/team/:teamId/playbook" element={<PlaybookPage />} />
         <Route path="/team/:teamId/plays/:playId" element={<PlayEditor />} />
         <Route path="/team/:teamId/playbook/:playbookId/wristband" element={<WristbandPage />} />
+        <Route path="/team/:teamId/news" element={<NewsPage />} />
+        <Route path="/team/:teamId/chat/:channel" element={<ChatPage />} />
       </Route>
     </Routes>
   )

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { getGoogleCalendarUrl, toLocalDateStr } from '../lib/utils'
 import { useMembership } from '../lib/membership'
 import TrainingBlocks from '../components/TrainingBlocks'
+import CommsButtons from '../components/CommsButtons'
 
 const RSVP_LABEL = { yes: 'SÍ', no: 'NO', maybe: 'TAL VEZ' }
 const ATTENDANCE_LABEL = {
@@ -130,6 +131,8 @@ export default function PlayerHome() {
           <button onClick={logout} className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1 bg-slate-800 rounded">Salir</button>
         </div>
       </div>
+
+      <CommsButtons teamId={teamId} isCoach={membership.isCoach} />
 
       <button onClick={() => nav(`/team/${teamId}/playbook`)} className="w-full py-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-600 font-semibold transition">
         📘 Playbook del equipo
