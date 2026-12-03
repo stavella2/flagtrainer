@@ -159,6 +159,9 @@ export default function PlaybookPage() {
             {canEditSide(m.roles, tab) && (
               <button onClick={() => createPlay(tab)} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold whitespace-nowrap">+ Nueva</button>
             )}
+            {tab === 'offense' && canEditSide(m.roles, 'offense') && (
+              <button onClick={() => nav(`/team/${teamId}/generator`)} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold whitespace-nowrap" title="Generador de jugadas">✨ Generar</button>
+            )}
           </div>
 
           {filtered.length === 0 && (

@@ -47,15 +47,20 @@ const outsideSign = (x) => (x < CENTER_X - 1 ? -1 : 1)
 export function buildRoutePoints(routeKey, player) {
   const r = ROUTES.find(r => r.key === routeKey)
   if (!r) return null
-  const s = outsideSign(player.x)
+  return { points: yardsToPoints(r.pts, player), curved: !!r.curved }
+}
+
+// Convierte quiebres en yardas (dx hacia afuera, dy hacia adelante) en puntos relativos al jugador.
+// sign: 1 = afuera es la derecha, -1 = la izquierda (por defecto, según el lado del jugador).
+// Recorta cada quiebre para que la ruta no se salga de la cancha.
+export function yardsToPoints(ydPts, player, sign = outsideSign(player.x)) {
   const pts = [0, 0]
-  // Recortamos cada quiebre para que la ruta no se salga de la cancha
-  r.pts.forEach(([dx, dy]) => {
-    const ax = Math.max(6, Math.min(W - 6, player.x + dx * YD * s))
+  ydPts.forEach(([dx, dy]) => {
+    const ax = Math.max(6, Math.min(W - 6, player.x + dx * YD * sign))
     const ay = Math.max(6, Math.min(H - 6, player.y - dy * YD))
     pts.push(ax - player.x, ay - player.y)
   })
-  return { points: pts, curved: !!r.curved }
+  return pts
 }
 
 // ---------------------------------------------------------------------

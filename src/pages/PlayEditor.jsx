@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useMembership, canEditSide } from '../lib/membership'
 import PlayDesigner from '../components/play/PlayDesigner'
 import PlayViewer from '../components/play/PlayViewer'
+import { randomCodename } from '../lib/playNames'
 
 // /team/:teamId/plays/:playId — editor de una jugada (o vista, si no puede editarla)
 export default function PlayEditor() {
@@ -137,7 +138,13 @@ export default function PlayEditor() {
 
       <div className="space-y-2">
         <p className="text-xs text-slate-500">{sideLabel}</p>
-        <input value={play.name} onChange={e => update({ name: e.target.value })} placeholder="Nombre de la jugada" className={`${input} text-lg font-bold`} />
+        <div className="flex gap-2">
+          <input value={play.name} onChange={e => update({ name: e.target.value })} placeholder="Nombre de la jugada" className={`${input} text-lg font-bold`} />
+          <button
+            type="button" onClick={() => update({ name: randomCodename([play.name]) })}
+            className="px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-lg" title="Sugerir un nombre en clave"
+          >🎲</button>
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <input value={play.formation || ''} onChange={e => update({ formation: e.target.value || null })} placeholder={play.side === 'offense' ? 'Formación (ej: Trips der)' : 'Cobertura (ej: Cover 2)'} className={input} />
           <input

@@ -14,6 +14,7 @@ import NewsPage from './pages/NewsPage'
 import ChatPage from './pages/ChatPage'
 import RatingsPage from './pages/RatingsPage'
 import PlayerRatingsPage from './pages/PlayerRatingsPage'
+import GeneratorPage from './pages/GeneratorPage'
 import RequireAuth from './components/RequireAuth'
 
 export default function App() {
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/team/:teamId" element={<PlayerHome />} />
         <Route path="/team/:teamId/playbook" element={<PlaybookPage />} />
         <Route path="/team/:teamId/plays/:playId" element={<PlayEditor />} />
+        <Route path="/team/:teamId/generator" element={<GeneratorPage />} />
         <Route path="/team/:teamId/playbook/:playbookId/wristband" element={<WristbandPage />} />
         <Route path="/team/:teamId/news" element={<NewsPage />} />
         <Route path="/team/:teamId/chat/:channel" element={<ChatPage />} />
