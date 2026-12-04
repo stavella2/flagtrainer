@@ -19,7 +19,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title || 'FlagTrainer', {
       body: data.body || '',
       icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
+      badge: '/badge-96.png',      // silueta blanca sobre transparente (si no, Android muestra un cuadrado)
       tag: data.tag,              // avisos con el mismo tag se agrupan (ej: un mismo chat)
       renotify: !!data.tag,
       data: { url: data.url || '/coach' },
