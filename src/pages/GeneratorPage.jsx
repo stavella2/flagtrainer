@@ -8,6 +8,7 @@ import { generatePlays, suggestLineup, SITUATIONS, VS_DEFENSE } from '../lib/pla
 import { randomCodename, newSeed } from '../lib/playNames'
 import { aggregateRatings, avgsOnly } from '../lib/skills'
 import PlayViewer from '../components/play/PlayViewer'
+import { toast } from '../lib/ui'
 
 const MODES = [
   { key: 'situation', label: '🎯 Situación' },
@@ -97,7 +98,7 @@ export default function GeneratorPage() {
       tags: tags.filter(Boolean), notes: lines.join('\n'), diagram: o.diagram,
     }).select('id').single()
     setSavingKey(null)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     setSaved(s => ({ ...s, [o.key]: data.id }))
     setUsedNames(u => [...u, name])
   }

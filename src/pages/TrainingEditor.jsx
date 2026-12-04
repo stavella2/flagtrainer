@@ -5,6 +5,7 @@ import { useMembership } from '../lib/membership'
 import DrillDesigner from '../components/DrillDesigner'
 import PlayViewer from '../components/play/PlayViewer'
 import { getYouTubeEmbedUrl, toLocalDateStr, TRAINING_STATUS, addMinutes, formatTrainingDate } from '../lib/utils'
+import { toast, confirmDialog } from '../lib/ui'
 
 const BLOCK_TYPES = [
   { value: 'talk',      label: '🗣️ Charla' },
@@ -39,7 +40,6 @@ export default function TrainingEditor() {
   const [templates, setTemplates] = useState(null)   // null = no cargadas todavía
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [toast, setToast] = useState('')
 
   const [collapsed, setCollapsed] = useState({})        // bloques plegados
   const [activeDiagram, setActiveDiagram] = useState(null)
@@ -69,11 +69,7 @@ export default function TrainingEditor() {
     setLoading(false)
   }
 
-  function notify(text) {
-    setToast(text)
-    clearTimeout(debounceRef.current.__toast)
-    debounceRef.current.__toast = setTimeout(() => setToast(''), 2500)
-  }
+  const notify = (text) => toast(text)
 
   // ---------------- Datos del entrenamiento ----------------
   function updateField(field, value) {
@@ -102,10 +98,11 @@ export default function TrainingEditor() {
     setPublishing(false)
     if (notifyNews) {
       const when = `${formatTrainingDate(training.date)}${training.start_time ? ` a las ${training.start_time.slice(0, 5)}` : ''}`
-      await supabase.from('posts').insert({
+      const { error } = await supabase.from('posts').insert({
         team_id: teamId, author_id: membership.userId,
         body: `📅 Nuevo entrenamiento: ${when}${training.location ? ` en ${training.location}` : ''}.\n¡Entrá a la app y confirmá si venís!`,
       })
+      if (error) toast('⚠️ Se publicó, pero no se pudo avisar en Novedades: ' + error.message)
     }
     notify('✅ Publicado. El equipo ya lo puede ver.')
   }
@@ -113,19 +110,19 @@ export default function TrainingEditor() {
   async function changeStatus(status) {
     if (status === training.status) return
     if (status === 'published' && training.status === 'draft') return setPublishing(true)
-    if (status === 'draft' && !confirm('¿Volver a borrador? Los jugadores dejan de verlo.')) return
+    if (status === 'draft' && !await confirmDialog('¿Volver a borrador? Los jugadores dejan de verlo.')) return
     if (await saveTraining({ status })) notify(`Estado: ${TRAINING_STATUS[status].label}`)
   }
 
   async function deleteTraining() {
-    if (!confirm('¿Eliminar este entrenamiento? Se borran sus bloques, confirmaciones y asistencia. No se puede deshacer.')) return
+    if (!await confirmDialog('¿Eliminar este entrenamiento? Se borran sus bloques, confirmaciones y asistencia. No se puede deshacer.')) return
     const { error } = await supabase.from('trainings').delete().eq('id', trainingId)
     if (error) return notify('⚠️ ' + error.message)
     nav(`/coach/team/${teamId}`, { replace: true })
   }
 
   async function duplicateTraining() {
-    if (!confirm('¿Duplicar este entrenamiento para la semana siguiente? Se crea un borrador nuevo.')) return
+    if (!await confirmDialog('¿Duplicar este entrenamiento para la semana siguiente? Se crea un borrador nuevo.')) return
     const nextWeek = new Date(training.date + 'T00:00')
     nextWeek.setDate(nextWeek.getDate() + 7)
     setSaving(true)
@@ -135,11 +132,12 @@ export default function TrainingEditor() {
     }).select().single()
     if (error) { setSaving(false); return notify('⚠️ ' + error.message) }
     if (blocks.length) {
-      await supabase.from('training_blocks').insert(blocks.map((b, i) => ({
+      const { error: bErr } = await supabase.from('training_blocks').insert(blocks.map((b, i) => ({
         training_id: nt.id, type: b.type, title: b.title, description: b.description,
         duration_min: b.duration_min, diagram: b.diagram, video_url: b.video_url,
         play_ids: b.play_ids || [], order_index: i,
       })))
+      if (bErr) toast('⚠️ Se creó el entrenamiento, pero no se copiaron los bloques: ' + bErr.message)
     }
     setSaving(false)
     nav(`/coach/team/${teamId}/training/${nt.id}`)
@@ -169,7 +167,7 @@ export default function TrainingEditor() {
   }
 
   async function removeBlock(id) {
-    if (!confirm('¿Eliminar este bloque?')) return
+    if (!await confirmDialog('¿Eliminar este bloque?')) return
     const { error } = await supabase.from('training_blocks').delete().eq('id', id)
     if (error) return notify('⚠️ ' + error.message)
     setBlocks(bs => bs.filter(b => b.id !== id))
@@ -222,21 +220,22 @@ export default function TrainingEditor() {
 
   // ---------------- Asistencia ----------------
   async function markAttendance(playerId, status) {
+    const before = attendance
     const existing = attendance.find(a => a.player_id === playerId)
     if (existing && existing.status === status) {
       // Tocar de nuevo el mismo estado lo borra
       setAttendance(as => as.filter(a => a.player_id !== playerId))
-      await supabase.from('attendance').delete().eq('id', existing.id)
+      const { error } = await supabase.from('attendance').delete().eq('id', existing.id)
+      if (error) { setAttendance(before); notify('⚠️ No se pudo borrar la marca: ' + error.message) }
       return
     }
-    if (existing) {
-      setAttendance(as => as.map(a => a.player_id === playerId ? { ...a, status } : a))
-      await supabase.from('attendance').update({ status }).eq('id', existing.id)
-    } else {
-      const { data, error } = await supabase.from('attendance').insert({ training_id: trainingId, player_id: playerId, status }).select().single()
-      if (error) return notify('⚠️ ' + error.message)
-      setAttendance(as => [...as, data])
-    }
+    // upsert: si por un doble toque ya existía, la actualiza en vez de duplicarla
+    setAttendance(as => existing ? as.map(a => a.player_id === playerId ? { ...a, status } : a) : [...as, { player_id: playerId, status, training_id: trainingId }])
+    const { data, error } = await supabase.from('attendance')
+      .upsert({ training_id: trainingId, player_id: playerId, status }, { onConflict: 'training_id,player_id' })
+      .select().single()
+    if (error) { setAttendance(before); return notify('⚠️ No se pudo guardar la asistencia: ' + error.message) }
+    setAttendance(as => as.map(a => a.player_id === playerId ? data : a))
   }
 
   // Completa solo a los que todavía no tienen marca
@@ -248,7 +247,8 @@ export default function TrainingEditor() {
       if (status) rows.push({ training_id: trainingId, player_id: p.id, status })
     }
     if (!rows.length) return notify('No hay jugadores sin marcar para completar')
-    const { data, error } = await supabase.from('attendance').insert(rows).select()
+    const { data, error } = await supabase.from('attendance')
+      .upsert(rows, { onConflict: 'training_id,player_id', ignoreDuplicates: true }).select()
     if (error) return notify('⚠️ ' + error.message)
     setAttendance(as => [...as, ...(data || [])])
     notify(`✅ ${rows.length} jugador${rows.length === 1 ? '' : 'es'} marcado${rows.length === 1 ? '' : 's'}`)
@@ -558,10 +558,6 @@ export default function TrainingEditor() {
             <button onClick={() => changeStatus('done')} className="w-full mt-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-medium">🏁 Cerrar entrenamiento (marcar como realizado)</button>
           )}
         </div>
-      )}
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-sm px-4 py-2 rounded-lg shadow-xl z-50 max-w-[90vw] text-center">{toast}</div>
       )}
     </div>
   )

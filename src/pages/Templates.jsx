@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getYouTubeEmbedUrl } from '../lib/utils'
 import { getMyMemberships, isCoachRoles } from '../lib/membership'
+import { toast, confirmDialog } from '../lib/ui'
 
 const BLOCK_TYPES = {
   warmup: '🔥 Calentamiento',
@@ -37,14 +38,14 @@ export default function Templates() {
 
   async function approveTemplate(id) {
     const { error } = await supabase.from('templates').update({ status: 'approved' }).eq('id', id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     load()
   }
 
   async function rejectTemplate(id) {
-    if (!confirm('¿Rechazar esta plantilla? No va a aparecer como pública.')) return
+    if (!await confirmDialog('¿Rechazar esta plantilla? No va a aparecer como pública.')) return
     const { error } = await supabase.from('templates').update({ status: 'rejected' }).eq('id', id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     load()
   }
 
@@ -56,7 +57,7 @@ export default function Templates() {
       .filter(m => isCoachRoles(m.roles) && m.teams)
       .map(m => ({ id: m.team_id, name: m.teams.name }))
 
-    if (!teams || teams.length === 0) return alert('Primero tenés que crear un equipo.')
+    if (!teams || teams.length === 0) return toast('Primero tenés que crear un equipo.')
     setUserTeams(teams)
     setSelectedTemplate(t)
   }
@@ -67,17 +68,18 @@ export default function Templates() {
     setSelectedTemplate(null) // Cerramos el modal
 
     const { data: drafts } = await supabase.from('trainings').select('id').eq('team_id', teamId).eq('status', 'draft').order('created_at', { ascending: false }).limit(1)
-    if (!drafts || drafts.length === 0) return alert(`El equipo ${teamName} no tiene entrenamientos en borrador. Creá uno primero.`)
+    if (!drafts || drafts.length === 0) return toast(`El equipo ${teamName} no tiene entrenamientos en borrador. Creá uno primero.`)
 
     const trainingId = drafts[0].id
     const { count } = await supabase.from('training_blocks').select('*', { count: 'exact', head: true }).eq('training_id', trainingId)
 
-    await supabase.from('training_blocks').insert({
+    const { error } = await supabase.from('training_blocks').insert({
       training_id: trainingId, type: t.type, title: t.title, description: t.description,
       duration_min: t.duration_min || 10, diagram: t.diagram || {}, video_url: t.video_url || null, order_index: count || 0
     })
+    if (error) return toast('⚠️ No se pudo agregar: ' + error.message)
 
-    alert(`¡Plantilla agregada al borrador de ${teamName}!`)
+    toast(`¡Plantilla agregada al borrador de ${teamName}!`)
     nav(`/coach/team/${teamId}/training/${trainingId}`)
   }
 

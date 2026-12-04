@@ -51,6 +51,8 @@ export default function TrainingLive() {
   const [remaining, setRemaining] = useState(0)   // segundos
   const [running, setRunning] = useState(false)
   const [finished, setFinished] = useState(false) // terminó el tiempo del bloque actual
+  const [offline, setOffline] = useState(false)   // usando la copia guardada (sin señal)
+  const [loadError, setLoadError] = useState(false)
   const [sound, setSound] = useState(true)
   const warned = useRef(false)                    // ya avisó que queda 1 minuto
   const endAt = useRef(null)                      // momento en que termina el bloque (ms)
@@ -59,17 +61,37 @@ export default function TrainingLive() {
   useEffect(() => { if (m.isCoach) load() }, [m.isCoach, trainingId])
 
   async function load() {
-    const [{ data: t }, { data: b }] = await Promise.all([
+    const key = `ft_live_${trainingId}`
+    const [{ data: t, error: tErr }, { data: b }] = await Promise.all([
       supabase.from('trainings').select('*').eq('id', trainingId).single(),
       supabase.from('training_blocks').select('*').eq('training_id', trainingId).order('order_index'),
     ])
+
+    if (tErr || !t) {
+      // Sin señal: usamos la copia guardada la última vez que se abrió con conexión
+      let cached = null
+      try { cached = JSON.parse(localStorage.getItem(key) || 'null') } catch { /* sin storage */ }
+      if (cached) {
+        setOffline(true)
+        setTraining(cached.training); setBlocks(cached.blocks); setPlays(cached.plays || {})
+        setRemaining((cached.blocks?.[0]?.duration_min || 0) * 60)
+      } else {
+        setLoadError(true)
+      }
+      return
+    }
+
     setTraining(t); setBlocks(b || [])
     setRemaining((b?.[0]?.duration_min || 0) * 60)
     const ids = [...new Set((b || []).flatMap(x => x.play_ids || []))]
+    let playMap = {}
     if (ids.length) {
       const { data: ps } = await supabase.from('plays').select('id, name, diagram, notes').in('id', ids)
-      setPlays(Object.fromEntries((ps || []).map(p => [p.id, p])))
+      playMap = Object.fromEntries((ps || []).map(p => [p.id, p]))
+      setPlays(playMap)
     }
+    // Guardamos una copia para poder usar el modo cancha aunque se corte la señal
+    try { localStorage.setItem(key, JSON.stringify({ training: t, blocks: b || [], plays: playMap, savedAt: Date.now() })) } catch { /* sin espacio */ }
   }
 
   // Cronómetro: calculamos contra la hora real para que no se atrase si el celular se pausa
@@ -126,7 +148,8 @@ export default function TrainingLive() {
   }
 
   if (m.loading) return <div className="p-6 text-slate-400">Cargando…</div>
-  if (!m.isCoach) return <Navigate to={m.isMember ? `/team/${teamId}` : '/coach'} replace />
+  if (!m.isCoach && !offline) return <Navigate to={m.isMember ? `/team/${teamId}` : '/coach'} replace />
+  if (loadError) return <div className="p-6 text-slate-400">No hay conexión y este entrenamiento todavía no se guardó en el celular. Abrilo una vez con señal y después va a andar sin internet.</div>
   if (!training) return <div className="p-6 text-slate-400">Cargando…</div>
   if (!blocks.length) return <div className="p-6 text-slate-400">Este entrenamiento no tiene bloques.</div>
 
@@ -146,6 +169,10 @@ export default function TrainingLive() {
         <button onClick={() => nav(`/coach/team/${teamId}/training/${trainingId}`)} className="text-sm text-slate-400 hover:text-slate-200">← Salir del modo cancha</button>
         <span className="text-xs text-slate-500">Bloque {idx + 1} de {blocks.length}</span>
       </div>
+
+      {offline && (
+        <p className="text-xs text-amber-300 bg-amber-950/40 border border-amber-800 rounded-lg px-3 py-2">📴 Sin señal: estás usando la copia guardada en el celular. El cronómetro funciona igual.</p>
+      )}
 
       {/* Progreso total del entrenamiento */}
       <div className="flex gap-0.5">

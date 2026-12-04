@@ -5,6 +5,7 @@ import { useMembership, canEditSide } from '../lib/membership'
 import PlayDesigner from '../components/play/PlayDesigner'
 import PlayViewer from '../components/play/PlayViewer'
 import { randomCodename } from '../lib/playNames'
+import { toast, confirmDialog } from '../lib/ui'
 
 // /team/:teamId/plays/:playId — editor de una jugada (o vista, si no puede editarla)
 export default function PlayEditor() {
@@ -46,7 +47,7 @@ export default function PlayEditor() {
     if (error) {
       // Devolvemos los cambios a la cola para no perderlos
       pending.current = { ...patch, ...pending.current }
-      alert('No se pudo guardar: ' + error.message)
+      toast('No se pudo guardar: ' + error.message)
       return false
     }
     if (Object.keys(pending.current).length === 0) setDirty(false)
@@ -74,15 +75,15 @@ export default function PlayEditor() {
     await flush()
     const { id, created_at, updated_at, created_by, ...rest } = play
     const { data, error } = await supabase.from('plays').insert({ ...rest, name: `${play.name} (copia)`, shared: false }).select('id').single()
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     nav(`/team/${teamId}/plays/${data.id}`)
   }
 
   async function remove() {
-    if (!confirm(`¿Eliminar "${play.name}"? También se quita de los playbooks donde esté.`)) return
+    if (!await confirmDialog(`¿Eliminar "${play.name}"? También se quita de los playbooks donde esté.`)) return
     clearTimeout(timer.current); pending.current = {}
     const { error } = await supabase.from('plays').delete().eq('id', playId)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     nav(`/team/${teamId}/playbook`, { replace: true })
   }
 
@@ -136,7 +137,7 @@ export default function PlayEditor() {
           </button>
           <button onClick={async () => { await saveNow(); nav(`/team/${teamId}/print?play=${play.id}&mode=sheets`) }} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded" title="Ficha en PDF con notas">📄</button>
           <button onClick={duplicate} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">📑 Duplicar</button>
-          <button onClick={remove} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-rose-400">🗑️</button>
+          <button onClick={remove} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-rose-400" title="Eliminar jugada" aria-label="Eliminar jugada">🗑️</button>
         </div>
       </div>
 

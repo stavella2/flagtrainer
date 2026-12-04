@@ -5,6 +5,7 @@ import { toLocalDateStr, TRAINING_STATUS, formatTrainingDate } from '../lib/util
 import { useMembership, createInvite, shareLink } from '../lib/membership'
 import StaffPanel from '../components/StaffPanel'
 import CommsButtons from '../components/CommsButtons'
+import { toast, confirmDialog, promptDialog } from '../lib/ui'
 
 export default function TeamDetail() {
   const { teamId } = useParams()
@@ -12,21 +13,22 @@ export default function TeamDetail() {
   const membership = useMembership(teamId)
   const [team, setTeam] = useState(null)
   const [tab, setTab] = useState('players')
-  const [players, setPlayers] = useState([])
+  const [players, setPlayers] = useState([])          // activos
+  const [inactivePlayers, setInactivePlayers] = useState([])
+  const [showInactive, setShowInactive] = useState(false)
   const [trainings, setTrainings] = useState([])
   const [attendanceRecords, setAttendanceRecords] = useState([])
   const [members, setMembers] = useState([])
   const [trainingRsvps, setTrainingRsvps] = useState([])
   const [showPast, setShowPast] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [toast, setToast] = useState('')
   const [invitingId, setInvitingId] = useState(null)
   const [showInvites, setShowInvites] = useState(false)
   const [invitedNow, setInvitedNow] = useState([])   // a quiénes ya les mandé link en esta visita
   const [selfPick, setSelfPick] = useState('')
   const [noPlay, setNoPlay] = useState(() => { try { return localStorage.getItem(`ft_noplay_${teamId}`) === '1' } catch { return false } })
 
-  const [newPlayer, setNewPlayer] = useState({ name: '', number: '', position: '', pin: '' })
+  const [newPlayer, setNewPlayer] = useState({ name: '', number: '', position: '' })
   const [editingId, setEditingId] = useState(null)
   const [expandedPlayer, setExpandedPlayer] = useState(null)
   
@@ -59,49 +61,64 @@ export default function TeamDetail() {
       : { data: [] }
     setTrainingRsvps(rs || [])
 
-    setTeam(t); setPlayers(p || []); setTrainings(tr || []); setAttendanceRecords(att || [])
+    setTeam(t); setPlayers((p || []).filter(x => x.active !== false)); setInactivePlayers((p || []).filter(x => x.active === false)); setTrainings(tr || []); setAttendanceRecords(att || [])
     setLoading(false)
   }
 
   async function handleSubmitPlayer(e) {
     e.preventDefault()
-    if (!newPlayer.name.trim()) return alert('El nombre es obligatorio')
+    if (!newPlayer.name.trim()) return toast('El nombre es obligatorio')
 
     const playerData = {
       name: newPlayer.name.trim(),
       number: newPlayer.number ? parseInt(newPlayer.number) : null,
       position: newPlayer.position || null,
-      // El PIN es opcional: solo lo usa el link viejo /t/... (los jugadores con cuenta no lo necesitan)
-      pin: newPlayer.pin.trim() || null,
     }
 
     if (editingId) {
       const { error } = await supabase.from('players').update(playerData).eq('id', editingId)
-      if (error) return alert(error.message)
+      if (error) return toast(error.message)
       setEditingId(null)
     } else {
       const { error } = await supabase.from('players').insert({ ...playerData, team_id: teamId })
-      if (error) return alert(error.message)
+      if (error) return toast(error.message)
     }
     
-    setNewPlayer({ name: '', number: '', position: '', pin: '' })
+    setNewPlayer({ name: '', number: '', position: '' })
     load()
   }
 
   function handleEditClick(p) {
-    setNewPlayer({ name: p.name, number: p.number || '', position: p.position || '', pin: p.pin || '' })
+    setNewPlayer({ name: p.name, number: p.number || '', position: p.position || '' })
     setEditingId(p.id)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function cancelEdit() {
     setEditingId(null)
-    setNewPlayer({ name: '', number: '', position: '', pin: '' })
+    setNewPlayer({ name: '', number: '', position: '' })
   }
 
-  async function removePlayer(id) {
-    if (!confirm('¿Eliminar jugador?')) return
-    await supabase.from('players').delete().eq('id', id)
+  // Dar de baja: deja de aparecer (plantel, entrenamientos, ranking) pero se conserva su historial
+  async function deactivatePlayer(p) {
+    if (!await confirmDialog(`¿Dar de baja a ${p.name}?\nDeja de aparecer en el plantel, los entrenamientos y el ranking. Su historial se guarda y lo podés reactivar cuando quieras.`, { okText: 'Dar de baja', danger: false })) return
+    const { error } = await supabase.from('players').update({ active: false }).eq('id', p.id)
+    if (error) return toast('⚠️ ' + error.message)
+    toast(`${p.name} quedó dado de baja`)
+    load()
+  }
+
+  async function reactivatePlayer(p) {
+    const { error } = await supabase.from('players').update({ active: true }).eq('id', p.id)
+    if (error) return toast('⚠️ ' + error.message)
+    toast(`✅ ${p.name} volvió al plantel`)
+    load()
+  }
+
+  async function deletePlayerForever(p) {
+    if (!await confirmDialog(`¿Borrar a ${p.name} para siempre?\nSe pierde TODO su historial: asistencia, confirmaciones y calificaciones. No se puede deshacer.`, { okText: 'Borrar para siempre', danger: true })) return
+    const { error } = await supabase.from('players').delete().eq('id', p.id)
+    if (error) return toast('⚠️ ' + error.message)
     load()
   }
 
@@ -109,7 +126,7 @@ export default function TeamDetail() {
     const { data, error } = await supabase.from('trainings').insert({
       team_id: teamId, date: toLocalDateStr(), status: 'draft',
     }).select().single()
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     nav(`/coach/team/${teamId}/training/${data.id}`)
   }
 
@@ -135,10 +152,7 @@ export default function TeamDetail() {
     return { total, present, absent, injured, percentage, streak }
   }
 
-  function notify(text) {
-    setToast(text)
-    setTimeout(() => setToast(''), 2500)
-  }
+  const notify = (text) => toast(text)
 
   // Genera un link de invitación personal para que el jugador cree su cuenta
   async function invitePlayer(p) {
@@ -147,20 +161,20 @@ export default function TeamDetail() {
       const link = await createInvite({ teamId, playerId: p.id })
       const r = await shareLink(link, `${p.name}, sumate a ${team.name} en FlagTrainer`)
       if (r === 'copied') notify(`✅ Link para ${p.name} copiado. Mandáselo por WhatsApp.`)
-      else if (r === 'failed') prompt('Copiá este link y mandáselo:', link)
+      else if (r === 'failed') await promptDialog('Copiá este link y mandáselo:', { defaultValue: link, okText: 'Listo' })
       if (r !== 'cancelled') setInvitedNow(list => [...new Set([...list, p.id])])
     } catch (e) {
-      alert(e.message)
+      toast(e.message)
     }
     setInvitingId(null)
   }
 
   // Un coach que también juega: vincula su cuenta con su ficha (sin segunda cuenta)
   async function linkSelf(p) {
-    if (!confirm(`¿Vos sos ${p.name}? Tu cuenta queda vinculada a esta ficha: vas a poder confirmar asistencia y ver tu perfil de jugador, sin perder tu rol de coach.`)) return
+    if (!await confirmDialog(`¿Vos sos ${p.name}? Tu cuenta queda vinculada a esta ficha: vas a poder confirmar asistencia y ver tu perfil de jugador, sin perder tu rol de coach.`)) return
     const { data, error } = await supabase.rpc('link_self_to_player', { p_player: p.id })
-    if (error) return alert(error.message)
-    if (data?.error) return alert(data.error)
+    if (error) return toast(error.message)
+    if (data?.error) return toast(data.error)
     notify(`🙋 Listo, ahora también sos ${p.name} en el plantel`)
     setTimeout(() => window.location.reload(), 1200)
   }
@@ -185,7 +199,6 @@ export default function TeamDetail() {
         )}
         <div>
           <h1 className="text-2xl font-bold">{team.name}</h1>
-          <p className="text-xs text-slate-500 font-mono break-all">/t/{team.access_token}</p>
         </div>
       </div>
 
@@ -309,10 +322,7 @@ export default function TeamDetail() {
               <input placeholder="Nombre" required value={newPlayer.name} onChange={e => setNewPlayer({ ...newPlayer, name: e.target.value })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
               <input placeholder="Posición (opcional)" value={newPlayer.position} onChange={e => setNewPlayer({ ...newPlayer, position: e.target.value })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input placeholder="#" type="number" value={newPlayer.number} onChange={e => setNewPlayer({ ...newPlayer, number: e.target.value })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
-              <input placeholder="PIN (opcional, link viejo)" type="text" inputMode="numeric" maxLength={4} value={newPlayer.pin} onChange={e => setNewPlayer({ ...newPlayer, pin: e.target.value.replace(/\D/g, '') })} className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
-            </div>
+            <input placeholder="Número de camiseta (opcional)" type="number" value={newPlayer.number} onChange={e => setNewPlayer({ ...newPlayer, number: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700" />
             <button className={`w-full py-2 mt-2 rounded-lg font-medium transition ${editingId ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}>
               {editingId ? 'Guardar Cambios' : '+ Agregar'}
             </button>
@@ -334,7 +344,6 @@ export default function TeamDetail() {
                         {p.number && <span className="bg-slate-800 text-slate-300 text-xs px-2 py-0.5 rounded">#{p.number}</span>}
                         {p.name}
                         {isInjured && <span className="text-rose-400 text-xs font-normal">| 🤕 Lesionado</span>}
-                        {p.pin && <span className="text-xs text-slate-500 font-normal">| PIN: {p.pin}</span>}
                       </p>
                       {hasAccount && <p className="text-[10px] text-emerald-400 mt-1">📱 Tiene cuenta</p>}
                       {p.position && <p className="text-xs text-slate-500 mt-1">{p.position}</p>}
@@ -346,7 +355,7 @@ export default function TeamDetail() {
                       <button onClick={() => setExpandedPlayer(isExpanded ? null : p.id)} className={`text-xs px-2 py-1.5 rounded transition ${isExpanded ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>📊</button>
                       <button onClick={() => handleEditClick(p)} className="text-xs bg-slate-800 hover:bg-slate-700 text-amber-400 px-2 py-1.5 rounded transition">✏️</button>
                       <button onClick={() => setEditingInjury(isEditingThisInjury ? null : p.id)} className={`text-xs px-2 py-1.5 rounded transition ${isInjured ? 'bg-rose-900 text-rose-200 hover:bg-rose-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400'}`} title="Marcar lesión">🤕</button>
-                      <button onClick={() => removePlayer(p.id)} className="text-xs text-rose-400 hover:text-rose-300 px-2 py-1.5">✕</button>
+                      <button onClick={() => deactivatePlayer(p)} className="text-xs text-rose-400 hover:text-rose-300 px-2 py-1.5" title="Dar de baja">✕</button>
                     </div>
                   </div>
 
@@ -357,7 +366,8 @@ export default function TeamDetail() {
                         type="date" 
                         defaultValue={p.injured_until || ''} 
                         onChange={async (e) => {
-                          await supabase.from('players').update({ injured_until: e.target.value || null }).eq('id', p.id)
+                          const { error } = await supabase.from('players').update({ injured_until: e.target.value || null }).eq('id', p.id)
+                          if (error) toast('⚠️ No se pudo guardar la lesión: ' + error.message)
                           setEditingInjury(null)
                           load()
                         }}
@@ -391,6 +401,23 @@ export default function TeamDetail() {
               )
             })}
           </div>
+
+          {inactivePlayers.length > 0 && (
+            <div className="space-y-2">
+              <button onClick={() => setShowInactive(v => !v)} className="w-full flex items-center justify-between text-xs text-slate-500 uppercase tracking-wide py-1">
+                <span>De baja ({inactivePlayers.length})</span><span>{showInactive ? '▲' : '▼'}</span>
+              </button>
+              {showInactive && inactivePlayers.map(p => (
+                <div key={p.id} className="bg-slate-900/50 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm text-slate-400">{p.number != null && <span className="text-slate-600">#{p.number} </span>}{p.name}</span>
+                  <div className="flex gap-1 ml-auto">
+                    <button onClick={() => reactivatePlayer(p)} className="text-xs px-3 py-1.5 rounded bg-emerald-800 hover:bg-emerald-700">Reactivar</button>
+                    <button onClick={() => deletePlayerForever(p)} className="text-xs px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-rose-400" title="Borrar para siempre">🗑️</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       )}
 
@@ -443,10 +470,6 @@ export default function TeamDetail() {
           </>
         )
       })()}
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-sm px-4 py-2 rounded-lg shadow-xl z-50 max-w-[90vw] text-center">{toast}</div>
-      )}
     </div>
   )
 }

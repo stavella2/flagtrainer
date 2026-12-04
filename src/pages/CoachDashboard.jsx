@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getMyMemberships, isCoachRoles, roleInfo } from '../lib/membership'
 import PushPrompt from '../components/PushPrompt'
+import { toast, confirmDialog } from '../lib/ui'
 
 // "Mis equipos": todos los equipos donde el usuario es coach y/o jugador
 export default function CoachDashboard() {
@@ -10,7 +11,6 @@ export default function CoachDashboard() {
   const [user, setUser] = useState(null)
   const [memberships, setMemberships] = useState([])
   const [loading, setLoading] = useState(true)
-  const [toast, setToast] = useState('')
 
   // Estados para el Modal
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -29,10 +29,6 @@ export default function CoachDashboard() {
     setLoading(false)
   }
 
-  function showToast(text) {
-    setToast(text)
-    setTimeout(() => setToast(''), 2000)
-  }
 
   async function logout() {
     await supabase.auth.signOut()
@@ -84,7 +80,7 @@ export default function CoachDashboard() {
       const fileName = `${user.id}-${Date.now()}.${fileExt}`
       const { error: uploadError } = await supabase.storage.from('logos').upload(fileName, logoFile)
       if (uploadError) {
-        alert('Error subiendo imagen: ' + uploadError.message)
+        toast('Error subiendo imagen: ' + uploadError.message)
         setSaving(false)
         return
       }
@@ -95,7 +91,7 @@ export default function CoachDashboard() {
     // 2. Guardamos en la base de datos
     if (editingTeam) {
       const { error } = await supabase.from('teams').update({ name: teamName, logo_url: finalLogoUrl }).eq('id', editingTeam.id)
-      if (error) alert(error.message)
+      if (error) toast(error.message)
     } else {
       // Quien crea el equipo queda como Head Coach automáticamente (trigger en la base)
       const slug = teamName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
@@ -105,7 +101,7 @@ export default function CoachDashboard() {
         coach_id: user.id,
         logo_url: finalLogoUrl,
       })
-      if (error) alert(error.message)
+      if (error) toast(error.message)
     }
 
     setSaving(false)
@@ -115,19 +111,19 @@ export default function CoachDashboard() {
 
   // Eliminar equipo (solo Head Coach)
   async function deleteTeam(id) {
-    if (!confirm('¿Estás seguro de eliminar este equipo? Se borrarán TODOS sus jugadores, entrenamientos y estadísticas. Esta acción no se puede deshacer.')) return
+    if (!await confirmDialog('¿Estás seguro de eliminar este equipo? Se borrarán TODOS sus jugadores, entrenamientos y estadísticas. Esta acción no se puede deshacer.')) return
     const { error } = await supabase.from('teams').delete().eq('id', id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     loadTeams()
   }
 
-  async function copyPinLink(team) {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/t/${team.access_token}`)
-      showToast('✅ Link copiado')
-    } catch {
-      showToast('No se pudo copiar el link')
-    }
+  // Salir de un equipo (el Head Coach no puede: primero tiene que pasarle el rol a otro)
+  async function leaveTeam(m) {
+    if (!await confirmDialog(`¿Salir de ${m.teams.name}?\nVas a dejar de ver sus entrenamientos, chats y playbook. Para volver necesitás una invitación nueva.`, { okText: 'Salir del equipo', danger: true })) return
+    const { error } = await supabase.from('team_members').delete().eq('id', m.id)
+    if (error) return toast('⚠️ ' + error.message)
+    toast(`Saliste de ${m.teams.name}`)
+    loadTeams()
   }
 
   if (loading) return <div className="p-6 text-slate-400">Cargando…</div>
@@ -194,8 +190,8 @@ export default function CoachDashboard() {
 
               {/* Acciones */}
               <div className="flex items-center gap-2">
-                {isCoach && (
-                  <button onClick={() => copyPinLink(t)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700" title="Copiar link con PIN para jugadores">🔗</button>
+                {!isHead && (
+                  <button onClick={() => leaveTeam(m)} className="text-xs px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400" title="Salir del equipo" aria-label="Salir del equipo">🚪</button>
                 )}
                 {isHead && (
                   <>
@@ -208,10 +204,6 @@ export default function CoachDashboard() {
           )
         })}
       </div>
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-sm px-4 py-2 rounded-lg shadow-xl z-50">{toast}</div>
-      )}
 
       {/* MODAL DE CREAR / EDITAR EQUIPO */}
       {isModalOpen && (

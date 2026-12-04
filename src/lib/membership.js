@@ -22,7 +22,10 @@ export const canManagePlaybooks = (roles = []) =>
 
 // Todas las membresías del usuario actual, con los datos del equipo
 export async function getMyMemberships() {
-  const { data: { user } } = await supabase.auth.getUser()
+  // getSession lee la sesión guardada en el celular (rápido y funciona sin señal);
+  // la seguridad real la controla la base de datos con cada consulta
+  const { data: { session } } = await supabase.auth.getSession()
+  const user = session?.user
   if (!user) return { user: null, memberships: [] }
   const { data, error } = await supabase
     .from('team_members')
@@ -39,15 +42,24 @@ export function useMembership(teamId) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const { data: { user } } = await supabase.auth.getUser()
+      const { data: { session } } = await supabase.auth.getSession()
+      const user = session?.user
       if (!user) { if (!cancelled) setState({ loading: false, membership: null, userId: null }); return }
-      const { data } = await supabase
+      const key = `ft_m_${user.id}_${teamId}`
+      const { data, error } = await supabase
         .from('team_members')
         .select('id, team_id, roles, player_id')
         .eq('team_id', teamId)
         .eq('user_id', user.id)
         .maybeSingle()
-      if (!cancelled) setState({ loading: false, membership: data, userId: user.id })
+      let membership = data
+      if (error) {
+        // Sin señal: usamos la última membresía conocida para no sacar al usuario de la pantalla
+        try { membership = JSON.parse(localStorage.getItem(key) || 'null') } catch { membership = null }
+      } else {
+        try { data ? localStorage.setItem(key, JSON.stringify(data)) : localStorage.removeItem(key) } catch { /* sin storage */ }
+      }
+      if (!cancelled) setState({ loading: false, membership, userId: user.id, offline: !!error })
     })()
     return () => { cancelled = true }
   }, [teamId])

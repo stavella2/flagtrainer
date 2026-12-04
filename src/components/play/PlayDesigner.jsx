@@ -5,6 +5,7 @@ import {
   OFFENSE_FORMATIONS, DEFENSE_SETS, ROUTES, PLAYER_R,
   buildFormation, buildDefense, buildRoutePoints, mirrorDiagram,
 } from './presets'
+import { toast, confirmDialog } from '../../lib/ui'
 
 const MAX_PER_TEAM = 5
 const ROUTE_TYPES = [
@@ -68,7 +69,7 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
 
   function addPlayer(team) {
     const n = team === 'O' ? countO : countD
-    if (n >= MAX_PER_TEAM) return alert(`En 5v5 hay ${MAX_PER_TEAM} jugadores por equipo.`)
+    if (n >= MAX_PER_TEAM) return toast(`En 5v5 hay ${MAX_PER_TEAM} jugadores por equipo.`)
     const p = team === 'O'
       ? { id: uid('o'), team, label: `${n + 1}`, x: CENTER_X + (n - 2) * 3 * YD, y: LOS_Y + 3 * YD }
       : { id: uid('d'), team, label: `${n + 1}`, x: CENTER_X + (n - 2) * 3 * YD, y: LOS_Y - 6 * YD }
@@ -180,8 +181,8 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   // ------------------- Generales -------------------
   function mirror() { commit(mirrorDiagram(diagram)) }
 
-  function clearAll() {
-    if (!confirm('¿Borrar toda la pizarra?')) return
+  async function clearAll() {
+    if (!await confirmDialog('¿Borrar toda la pizarra?')) return
     commit(emptyDiagram()); setSelectedId(null)
   }
 

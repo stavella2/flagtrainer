@@ -8,6 +8,7 @@ import {
   finalPositionScore, positionCoverage,
 } from '../lib/skills'
 import ScoreBar from '../components/ScoreBar'
+import { toast } from '../lib/ui'
 
 // /coach/team/:teamId/ratings — ranking por posición y estado de las calificaciones
 export default function RatingsPage() {
@@ -50,7 +51,7 @@ export default function RatingsPage() {
   async function setVisibility(value) {
     setTeam(t => ({ ...t, ratings_visibility: value }))
     const { error } = await supabase.from('teams').update({ ratings_visibility: value }).eq('id', teamId)
-    if (error) { alert(error.message); load() }
+    if (error) { toast(error.message); load() }
   }
 
   if (m.loading) return <div className="p-6 text-slate-400">Cargando…</div>

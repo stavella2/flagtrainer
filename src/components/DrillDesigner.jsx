@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { Stage, Layer, Circle, Arrow, Text, Group } from 'react-konva'
 import FieldBackground from './FieldBackground'
 import { useFieldScale, FIELD_W, FIELD_H } from './useFieldScale'
+import { confirmDialog } from '../lib/ui'
 
 // Largo mínimo (en coordenadas de cancha) para que una ruta se guarde.
 // Evita flechas "fantasma" de un toque sin arrastrar.
@@ -92,7 +93,7 @@ export default function DrillDesigner({ initialData, onChange }) {
         <button type="button" onClick={() => setTool('player')} className={btn(tool === 'player', 'bg-blue-600')}>🏃 Jugador</button>
         <button type="button" onClick={() => setTool('arrow')} className={btn(tool === 'arrow', 'bg-emerald-600')}>➡️ Ruta</button>
         <button type="button" onClick={() => setTool('erase')} className={btn(tool === 'erase', 'bg-rose-600')}>🗑️ Borrar</button>
-        <button type="button" onClick={() => { if (confirm('¿Limpiar todo el dibujo?')) saveChanges([]) }} className="px-3 py-1.5 text-xs rounded bg-slate-900 text-rose-400 ml-auto">Limpiar</button>
+        <button type="button" onClick={async () => { if (await confirmDialog('¿Limpiar todo el dibujo?')) saveChanges([]) }} className="px-3 py-1.5 text-xs rounded bg-slate-900 text-rose-400 ml-auto">Limpiar</button>
       </div>
 
       {/* Lienzo: touch-action none evita que la página se desplace mientras se dibuja con el dedo */}

@@ -3,6 +3,7 @@ import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useMembership } from '../lib/membership'
 import { useTeamPeople, markRead, formatWhen } from '../lib/comms'
+import { toast, confirmDialog } from '../lib/ui'
 
 const EMOJIS = ['👍', '🔥']
 
@@ -63,7 +64,7 @@ export default function NewsPage() {
   function pickFile(e) {
     const f = e.target.files?.[0]
     if (!f) return
-    if (f.size > 8 * 1024 * 1024) return alert('La imagen pesa más de 8 MB')
+    if (f.size > 8 * 1024 * 1024) return toast('La imagen pesa más de 8 MB')
     setFile(f)
     setPreview(URL.createObjectURL(f))
   }
@@ -82,14 +83,14 @@ export default function NewsPage() {
       const ext = file.name.split('.').pop().toLowerCase()
       const path = `${teamId}/${Date.now()}.${ext}`
       const { error: upErr } = await supabase.storage.from('posts').upload(path, file)
-      if (upErr) { setPublishing(false); return alert('No se pudo subir la imagen: ' + upErr.message) }
+      if (upErr) { setPublishing(false); return toast('No se pudo subir la imagen: ' + upErr.message) }
       image_url = supabase.storage.from('posts').getPublicUrl(path).data.publicUrl
     }
     const { error } = await supabase.from('posts').insert({
       team_id: teamId, author_id: m.userId, body: body.trim(), image_url, pinned: pin,
     })
     setPublishing(false)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     setBody(''); setPin(false); clearFile()
     load()
   }
@@ -107,19 +108,19 @@ export default function NewsPage() {
       ? supabase.from('post_reactions').delete().eq('post_id', post.id).eq('user_id', m.userId).eq('emoji', emoji)
       : supabase.from('post_reactions').insert({ post_id: post.id, user_id: m.userId, emoji })
     const { error } = await q
-    if (error) { alert(error.message); load() }
+    if (error) { toast(error.message); load() }
   }
 
   async function togglePin(post) {
     const { error } = await supabase.from('posts').update({ pinned: !post.pinned }).eq('id', post.id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     load()
   }
 
   async function remove(post) {
-    if (!confirm('¿Borrar esta novedad?')) return
+    if (!await confirmDialog('¿Borrar esta novedad?')) return
     const { error } = await supabase.from('posts').delete().eq('id', post.id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     // Si tenía foto, la borramos del almacenamiento también
     if (post.image_url) {
       const path = post.image_url.split('/storage/v1/object/public/posts/')[1]

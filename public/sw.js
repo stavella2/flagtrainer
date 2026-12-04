@@ -2,12 +2,57 @@
 // - Hace que Android/iPhone reconozcan la app como instalable (PWA)
 // - Recibe las notificaciones push aunque la app esté cerrada
 
-// Que la versión nueva del service worker se active enseguida
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+// - Guarda la app en el celular para que abra aunque no haya señal
 
-self.addEventListener('fetch', function () {
-  // Este manejador vacío es el que le dice a Android que es una PWA real
+const CACHE = 'flagtrainer-v2'
+const SHELL = ['/', '/index.html', '/manifest.json', '/pwa-192x192.png', '/pwa-512x512.png', '/badge-96.png', '/favicon.svg']
+
+// Que la versión nueva del service worker se active enseguida
+self.addEventListener('install', (event) => {
+  self.skipWaiting()
+  event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}))
+})
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    // Borramos cachés de versiones anteriores
+    const keys = await caches.keys()
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+    await self.clients.claim()
+  })())
+})
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  // Solo nuestra propia app; Supabase y el resto van siempre directo a internet
+  if (url.origin !== self.location.origin) return
+
+  // Páginas: primero internet (así siempre ves la última versión); sin señal, la copia guardada
+  if (req.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req)
+        const cache = await caches.open(CACHE)
+        cache.put('/index.html', res.clone())
+        return res
+      } catch {
+        return (await caches.match('/index.html')) || (await caches.match('/')) || Response.error()
+      }
+    })())
+    return
+  }
+
+  // Archivos de la app (JS/CSS con nombre único por versión) e íconos: primero la copia guardada
+  if (url.pathname.startsWith('/assets/') || SHELL.includes(url.pathname)) {
+    event.respondWith((async () => {
+      const cached = await caches.match(req)
+      if (cached) return cached
+      const res = await fetch(req)
+      if (res.ok) (await caches.open(CACHE)).put(req, res.clone())
+      return res
+    })())
+  }
 })
 
 // Llega una notificación

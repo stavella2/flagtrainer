@@ -5,6 +5,7 @@ import { useMembership, canEditSide, canManagePlaybooks } from '../lib/membershi
 import PlayViewer from '../components/play/PlayViewer'
 import { buildFormation, buildDefense } from '../components/play/presets'
 import { emptyDiagram } from '../components/play/field'
+import { toast, confirmDialog, promptDialog } from '../lib/ui'
 
 const SIDES = { offense: '⚔️ Ofensiva', defense: '🛡️ Defensa' }
 
@@ -71,15 +72,15 @@ export default function PlaybookPage() {
     const { data, error } = await supabase.from('plays')
       .insert({ team_id: teamId, side, name: side === 'offense' ? 'Nueva jugada' : 'Nueva defensa', diagram: starterDiagram(side) })
       .select('id').single()
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     nav(`/team/${teamId}/plays/${data.id}`)
   }
 
   async function createPlaybook() {
-    const name = prompt('Nombre del playbook (ej: "Partido sábado", "Red zone")')
+    const name = await promptDialog('Nombre del playbook', { placeholder: 'Ej: Partido sábado, Red zone', okText: 'Crear' })
     if (!name?.trim()) return
     const { data, error } = await supabase.from('playbooks').insert({ team_id: teamId, name: name.trim() }).select().single()
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     await load()
     setOpenPlaybook(data.id)
   }
@@ -87,13 +88,13 @@ export default function PlaybookPage() {
   async function updatePlaybook(id, patch) {
     setPlaybooks(pbs => pbs.map(pb => pb.id === id ? { ...pb, ...patch } : pb))
     const { error } = await supabase.from('playbooks').update(patch).eq('id', id)
-    if (error) alert(error.message)
+    if (error) toast(error.message)
   }
 
   async function deletePlaybook(id) {
-    if (!confirm('¿Eliminar este playbook? Las jugadas no se borran.')) return
+    if (!await confirmDialog('¿Eliminar este playbook? Las jugadas no se borran.')) return
     const { error } = await supabase.from('playbooks').delete().eq('id', id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     setOpenPlaybook(null)
     load()
   }
@@ -101,11 +102,12 @@ export default function PlaybookPage() {
   async function togglePlayInPlaybook(pbId, playId) {
     const exists = links.find(l => l.playbook_id === pbId && l.play_id === playId)
     if (exists) {
-      await supabase.from('playbook_plays').delete().eq('playbook_id', pbId).eq('play_id', playId)
+      const { error } = await supabase.from('playbook_plays').delete().eq('playbook_id', pbId).eq('play_id', playId)
+      if (error) return toast('⚠️ No se pudo quitar: ' + error.message)
     } else {
       const order = links.filter(l => l.playbook_id === pbId).length
       const { error } = await supabase.from('playbook_plays').insert({ playbook_id: pbId, play_id: playId, order_index: order })
-      if (error) return alert(error.message)
+      if (error) return toast(error.message)
     }
     load()
   }

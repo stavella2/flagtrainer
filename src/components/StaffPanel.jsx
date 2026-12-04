@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { COACH_ROLES, roleInfo, createInvite, shareLink } from '../lib/membership'
+import { toast, confirmDialog } from '../lib/ui'
 
 // Pestaña "Staff": coaches del equipo, sus roles e invitaciones.
 // Solo el Head Coach puede invitar coaches, cambiar roles y sacar gente.
@@ -23,39 +24,39 @@ export default function StaffPanel({ teamId, teamName, members, isHead, currentU
 
   async function saveRoles(m) {
     if (m.roles.includes('head_coach') && !editRoles.includes('head_coach') && headCount <= 1) {
-      return alert('El equipo tiene que tener al menos un Head Coach.')
+      return toast('El equipo tiene que tener al menos un Head Coach.')
     }
     if (editRoles.length === 0 && !m.player_id) {
-      return alert('Si le sacás todos los roles, usá "Quitar del equipo".')
+      return toast('Si le sacás todos los roles, usá "Quitar del equipo".')
     }
     const { error } = await supabase.from('team_members').update({ roles: editRoles }).eq('id', m.id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     setEditingId(null)
     onChange()
   }
 
   async function removeMember(m) {
     if (m.roles.includes('head_coach') && headCount <= 1) {
-      return alert('No podés quitar al único Head Coach del equipo.')
+      return toast('No podés quitar al único Head Coach del equipo.')
     }
     const name = m.profiles?.full_name || 'este coach'
-    if (!confirm(`¿Quitar a ${name} del staff?`)) return
+    if (!await confirmDialog(`¿Quitar a ${name} del staff?`)) return
     // Si además es jugador, solo le sacamos los roles de coach
     const { error } = m.player_id
       ? await supabase.from('team_members').update({ roles: [] }).eq('id', m.id)
       : await supabase.from('team_members').delete().eq('id', m.id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     onChange()
   }
 
   async function generateInvite() {
-    if (inviteRoles.length === 0) return alert('Elegí al menos un rol')
+    if (inviteRoles.length === 0) return toast('Elegí al menos un rol')
     setBusy(true)
     try {
       const link = await createInvite({ teamId, roles: inviteRoles })
       setInviteLink(link)
     } catch (e) {
-      alert(e.message)
+      toast(e.message)
     }
     setBusy(false)
   }

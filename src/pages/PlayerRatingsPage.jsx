@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useMembership } from '../lib/membership'
 import { SKILL_GROUPS, POSITIONS, aggregateRatings, avgsOnly, positionScore } from '../lib/skills'
 import ScoreBar from '../components/ScoreBar'
+import { toast } from '../lib/ui'
 
 const OVERRIDE_VALUES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
 
@@ -38,7 +39,7 @@ export default function PlayerRatingsPage() {
       // Tocar la misma nota la borra
       setRows(others)
       const { error } = await supabase.from('player_ratings').delete().eq('player_id', playerId).eq('coach_id', m.userId).eq('skill', skill)
-      if (error) { alert(error.message); load() }
+      if (error) { toast(error.message); load() }
       return
     }
     setRows([...others, { player_id: playerId, coach_id: m.userId, skill, value }])
@@ -46,14 +47,14 @@ export default function PlayerRatingsPage() {
       { player_id: playerId, coach_id: m.userId, skill, value, updated_at: new Date().toISOString() },
       { onConflict: 'player_id,coach_id,skill' }
     )
-    if (error) { alert(error.message); load() }
+    if (error) { toast(error.message); load() }
   }
 
   async function setOverride(position, value) {
     if (value === '') {
       setOverrides(o => { const n = { ...o }; delete n[position]; return n })
       const { error } = await supabase.from('position_overrides').delete().eq('player_id', playerId).eq('position', position)
-      if (error) { alert(error.message); load() }
+      if (error) { toast(error.message); load() }
       return
     }
     const v = Number(value)
@@ -62,7 +63,7 @@ export default function PlayerRatingsPage() {
       { player_id: playerId, position, value: v, set_by: m.userId, updated_at: new Date().toISOString() },
       { onConflict: 'player_id,position' }
     )
-    if (error) { alert(error.message); load() }
+    if (error) { toast(error.message); load() }
   }
 
   if (m.loading) return <div className="p-6 text-slate-400">Cargando…</div>

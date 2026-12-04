@@ -3,6 +3,7 @@ import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useMembership } from '../lib/membership'
 import { useTeamPeople, markRead, dayLabel, CHANNELS } from '../lib/comms'
+import { toast, confirmDialog } from '../lib/ui'
 
 const PAGE = 200
 
@@ -17,6 +18,8 @@ export default function ChatPage() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [selected, setSelected] = useState(null)   // mensaje tocado (para borrar)
+  const [hasMore, setHasMore] = useState(false)     // hay mensajes más viejos para cargar
+  const [loadingOlder, setLoadingOlder] = useState(false)
   const scrollRef = useRef(null)
   const stickToBottom = useRef(true)
   const readTimer = useRef(null)
@@ -65,8 +68,29 @@ export default function ChatPage() {
       .limit(PAGE)
     if (error) console.error(error)
     stickToBottom.current = true
+    setHasMore((data || []).length === PAGE)
     setMessages((data || []).reverse())
     setLoading(false)
+  }
+
+  // Trae los mensajes anteriores al más viejo que se ve, sin mover la pantalla
+  async function loadOlder() {
+    if (!messages.length) return
+    setLoadingOlder(true)
+    const el = scrollRef.current
+    const prevHeight = el.scrollHeight
+    const { data, error } = await supabase
+      .from('messages').select('*')
+      .eq('team_id', teamId).eq('channel', channel)
+      .lt('created_at', messages[0].created_at)
+      .order('created_at', { ascending: false })
+      .limit(PAGE)
+    setLoadingOlder(false)
+    if (error) return toast('⚠️ No se pudieron cargar: ' + error.message)
+    stickToBottom.current = false
+    setHasMore((data || []).length === PAGE)
+    setMessages(ms => [...(data || []).reverse(), ...ms])
+    requestAnimationFrame(() => { el.scrollTop = el.scrollHeight - prevHeight })
   }
 
   // Bajamos al último mensaje si el usuario ya estaba abajo de todo
@@ -91,7 +115,7 @@ export default function ChatPage() {
       .select()
       .single()
     setSending(false)
-    if (error) return alert('No se pudo enviar: ' + error.message)
+    if (error) return toast('No se pudo enviar: ' + error.message)
     setText('')
     stickToBottom.current = true
     setMessages(ms => ms.some(x => x.id === data.id) ? ms : [...ms, data])
@@ -107,9 +131,9 @@ export default function ChatPage() {
 
   async function remove(msg) {
     setSelected(null)
-    if (!confirm('¿Borrar este mensaje?')) return
+    if (!await confirmDialog('¿Borrar este mensaje?')) return
     const { error } = await supabase.from('messages').delete().eq('id', msg.id)
-    if (error) return alert(error.message)
+    if (error) return toast(error.message)
     setMessages(ms => ms.filter(x => x.id !== msg.id))
   }
 
@@ -134,6 +158,13 @@ export default function ChatPage() {
       {/* Mensajes */}
       <div ref={scrollRef} onScroll={onScroll} onClick={() => setSelected(null)} className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
         {loading && <p className="text-center text-sm text-slate-500">Cargando…</p>}
+        {!loading && hasMore && (
+          <div className="flex justify-center pb-2">
+            <button onClick={(e) => { e.stopPropagation(); loadOlder() }} disabled={loadingOlder} className="text-xs px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-50">
+              {loadingOlder ? 'Cargando…' : '⬆️ Ver mensajes anteriores'}
+            </button>
+          </div>
+        )}
         {!loading && messages.length === 0 && (
           <p className="text-center text-sm text-slate-500 py-10">Todavía no hay mensajes. ¡Escribí el primero!</p>
         )}
