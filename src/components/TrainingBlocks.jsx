@@ -55,7 +55,7 @@ export default function TrainingBlocks({ blocks, plays = {} }) {
                     <div className="grid grid-cols-2 gap-2">
                       {linked.map(p => (
                         <div key={p.id} className="bg-slate-950 border border-slate-800 rounded-lg overflow-hidden">
-                          <PlayViewer diagram={p.diagram} maxScale={1} className="rounded-none border-0" />
+                          <PlayViewer diagram={p.diagram} maxScale={1} className="rounded-none border-0" animatable compactControls />
                           <p className="text-xs font-medium px-2 py-1 truncate">{p.name}</p>
                         </div>
                       ))}

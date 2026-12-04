@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import PlayCanvas from './PlayCanvas'
+import { useAnimation } from './useAnimation'
+import AnimControls from './AnimControls'
 import { useStageScale, clampX, clampY, uid, emptyDiagram, CENTER_X, LOS_Y, YD } from './field'
 import {
   OFFENSE_FORMATIONS, DEFENSE_SETS, ROUTES, PLAYER_R,
@@ -31,6 +33,8 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   const [curved, setCurved] = useState(false)
   const stageRef = useRef(null)
   const { containerRef, scale } = useStageScale()
+  const [animMode, setAnimMode] = useState(false)   // viendo la jugada en movimiento
+  const anim = useAnimation(diagram)
 
   const commit = (next) => { setDiagram(next); onChange?.(next) }
 
@@ -222,6 +226,12 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
         <button type="button" onClick={() => addPlayer('D')} className={btn} disabled={countD >= MAX_PER_TEAM}>+ 🔴</button>
         <button type="button" onClick={mirror} className={btn} title="Espejar izquierda/derecha">↔️ Espejar</button>
         <button type="button" onClick={exportImage} className={btn} title="Descargar como imagen">📷</button>
+        <button
+          type="button"
+          onClick={() => { if (animMode) { anim.reset(); setAnimMode(false) } else { setSelectedId(null); setDraft(null); setMode('move'); setAnimMode(true); anim.play() } }}
+          disabled={!diagram.players.length}
+          className={animMode ? btnActive : btn} title="Ver la jugada en movimiento"
+        >{animMode ? '✕ Animación' : '▶ Animar'}</button>
         <button type="button" onClick={clearAll} className="px-2.5 py-1.5 text-xs rounded bg-slate-900 text-rose-400 ml-auto">Limpiar</button>
       </div>
 
@@ -229,8 +239,9 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
       <div ref={containerRef} className="w-full flex justify-center rounded-lg overflow-hidden border border-slate-700" style={{ touchAction: 'none' }}>
         <PlayCanvas
           ref={stageRef}
-          diagram={diagram} scale={scale} interactive
-          selectedId={selectedId} mode={mode} draft={draft ? { ...draft, type: routeType, curved } : null}
+          diagram={diagram} scale={scale} interactive={!animMode}
+          positions={animMode ? anim.positions : null}
+          selectedId={animMode ? null : selectedId} mode={mode} draft={draft ? { ...draft, type: routeType, curved } : null}
           onFieldTap={handleFieldTap}
           onPlayerTap={handlePlayerTap}
           onPlayerDragEnd={handlePlayerDragEnd}
@@ -239,7 +250,15 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
         />
       </div>
 
+      {animMode && (
+        <div className="rounded-lg overflow-hidden border border-slate-700">
+          <AnimControls anim={anim} />
+          <p className="text-[11px] text-slate-500 px-2 py-1.5 bg-slate-900">Mirando la jugada: para seguir editando tocá "✕ Animación".</p>
+        </div>
+      )}
+
       {/* Panel contextual */}
+      {!animMode && (
       <div className="bg-slate-800 border border-slate-700 rounded-lg p-2 space-y-2 min-h-[44px]">
         {mode === 'route' && (
           <>
@@ -310,6 +329,7 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
           </p>
         )}
       </div>
+      )}
     </div>
   )
 }

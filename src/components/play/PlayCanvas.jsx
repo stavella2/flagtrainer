@@ -62,12 +62,15 @@ const PlayCanvas = forwardRef(function PlayCanvas({
   diagram, scale = 1, interactive = false,
   selectedId = null, mode = 'move', draft = null,
   onFieldTap, onPlayerTap, onPlayerDragEnd, onZoneTap, onZoneDragEnd,
+  positions = null,   // animación: { id: {x, y} } con la posición actual de cada jugador
 }, ref) {
   const players = diagram?.players || []
   const routes = diagram?.routes || []
   const zones = diagram?.zones || []
   const byId = Object.fromEntries(players.map(p => [p.id, p]))
-  const canDrag = interactive && mode === 'move'
+  const animating = !!positions
+  const canDrag = interactive && mode === 'move' && !animating
+  const posOf = (p) => positions?.[p.id] || p
 
   const handleStageTap = (e) => {
     if (!interactive) return
@@ -105,18 +108,29 @@ const PlayCanvas = forwardRef(function PlayCanvas({
         {routes.filter(r => r.type === 'man').map(r => {
           const a = byId[r.playerId], b = byId[r.target]
           if (!a || !b) return null
-          return <Line key={r.id} points={[a.x, a.y, b.x, b.y]} stroke="#fca5a5" strokeWidth={1} dash={[2, 3]} opacity={0.7} listening={false} />
+          const pa = posOf(a), pb = posOf(b)
+          return <Line key={r.id} points={[pa.x, pa.y, pb.x, pb.y]} stroke="#fca5a5" strokeWidth={1} dash={[2, 3]} opacity={0.7} listening={false} />
         })}
+
+        {/* Animando: las rutas quedan quietas y tenues, como "huella" del recorrido */}
+        {animating && players.map(p => (
+          <Group key={`trail-${p.id}`} x={p.x} y={p.y} listening={false}>
+            {routes.filter(r => r.playerId === p.id && r.type !== 'man').map(r => (
+              <RouteShape key={r.id} route={r} color={(TEAM_COLORS[p.team] || TEAM_COLORS.O).route} opacity={0.3} />
+            ))}
+          </Group>
+        ))}
 
         {/* Jugadores con sus rutas (las rutas se mueven junto con el jugador) */}
         {players.map(p => {
           const colors = TEAM_COLORS[p.team] || TEAM_COLORS.O
           const isSel = selectedId === p.id
-          const myRoutes = routes.filter(r => r.playerId === p.id && r.type !== 'man')
+          const myRoutes = animating ? [] : routes.filter(r => r.playerId === p.id && r.type !== 'man')
+          const pos = posOf(p)
           const isDraftOwner = draft && draft.playerId === p.id
           return (
             <Group
-              key={p.id} x={p.x} y={p.y}
+              key={p.id} x={pos.x} y={pos.y}
               draggable={canDrag}
               onClick={(e) => { e.cancelBubble = true; onPlayerTap?.(p) }}
               onTap={(e) => { e.cancelBubble = true; onPlayerTap?.(p) }}

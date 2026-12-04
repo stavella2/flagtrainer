@@ -115,7 +115,7 @@ export default function PlayEditor() {
             </div>
           )}
         </div>
-        <PlayViewer diagram={play.diagram} />
+        <PlayViewer diagram={play.diagram} animatable />
         {play.notes && <p className="text-sm text-slate-300 bg-slate-900 border border-slate-800 rounded-lg p-3 whitespace-pre-line">{play.notes}</p>}
       </div>
     )

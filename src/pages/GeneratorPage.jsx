@@ -173,7 +173,7 @@ export default function GeneratorPage() {
           const savedId = saved[o.key]
           return (
             <div key={o.key} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col">
-              <PlayViewer diagram={o.diagram} maxScale={1.4} className="rounded-none border-0" />
+              <PlayViewer diagram={o.diagram} maxScale={1.4} className="rounded-none border-0" animatable compactControls />
               <div className="p-3 space-y-2 flex-1 flex flex-col">
                 <span className="self-start text-[10px] px-2 py-0.5 rounded-full bg-emerald-900 text-emerald-300">{o.conceptName}</span>
 

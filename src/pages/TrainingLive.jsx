@@ -219,7 +219,7 @@ export default function TrainingLive() {
           {linked.map(p => (
             <div key={p.id} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
               <p className="px-3 py-2 font-semibold">{p.name}</p>
-              <PlayViewer diagram={p.diagram} className="rounded-none border-0" />
+              <PlayViewer diagram={p.diagram} className="rounded-none border-0" animatable />
               {p.notes && <p className="px-3 py-2 text-xs text-slate-400 whitespace-pre-line">{p.notes}</p>}
             </div>
           ))}
