@@ -6,6 +6,7 @@ import PlayViewer from '../components/play/PlayViewer'
 import { buildFormation, buildDefense } from '../components/play/presets'
 import { emptyDiagram } from '../components/play/field'
 import { toast, confirmDialog, promptDialog } from '../lib/ui'
+import PlayCaller from '../components/PlayCaller'
 
 const SIDES = { offense: '⚔️ Ofensiva', defense: '🛡️ Defensa' }
 
@@ -50,6 +51,7 @@ export default function PlaybookPage() {
   const [links, setLinks] = useState([])          // playbook_plays
   const [openPlaybook, setOpenPlaybook] = useState(null)
   const [search, setSearch] = useState('')
+  const [caller, setCaller] = useState(null)       // id del playbook abierto en el llamador
   const [loading, setLoading] = useState(true)
 
   useEffect(() => { if (m.isMember) load() }, [m.isMember, teamId])
@@ -138,6 +140,7 @@ export default function PlaybookPage() {
 
   return (
     <div className="max-w-3xl mx-auto p-5 space-y-4">
+      {caller && <PlayCaller teamId={teamId} initialSource={caller} onClose={() => setCaller(null)} />}
       <button onClick={() => nav(backTo)} className="text-sm text-slate-400 hover:text-slate-200">← Volver</button>
       <div>
         <p className="text-xs text-slate-500 uppercase tracking-wide">{team?.name}</p>
@@ -268,9 +271,14 @@ export default function PlaybookPage() {
                 )}
 
                 {inBook.length > 0 && (
-                  <button onClick={() => nav(`/team/${teamId}/print?playbook=${pb.id}`)} className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold">
-                    🖨️ Imprimir / PDF · muñequera o fichas con notas
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={() => nav(`/team/${teamId}/print?playbook=${pb.id}`)} className="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold">
+                      🖨️ Imprimir / PDF
+                    </button>
+                    <button onClick={() => setCaller(pb.id)} className="py-2.5 rounded-lg bg-violet-900/60 hover:bg-violet-800/60 border border-violet-700 text-sm font-semibold">
+                      📣 Llamador
+                    </button>
+                  </div>
                 )}
 
                 {inBook.length === 0 && <p className="text-sm text-slate-500 text-center py-4">Este playbook todavía no tiene jugadas.</p>}

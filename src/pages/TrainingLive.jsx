@@ -6,6 +6,7 @@ import { addMinutes } from '../lib/utils'
 import { BLOCK_LABELS } from '../components/TrainingBlocks'
 import DrillViewer from '../components/DrillViewer'
 import PlayViewer from '../components/play/PlayViewer'
+import PlayCaller from '../components/PlayCaller'
 
 const fmt = (sec) => {
   const s = Math.max(0, Math.round(sec))
@@ -54,6 +55,7 @@ export default function TrainingLive() {
   const [offline, setOffline] = useState(false)   // usando la copia guardada (sin señal)
   const [loadError, setLoadError] = useState(false)
   const [sound, setSound] = useState(true)
+  const [caller, setCaller] = useState(false)     // 📣 llamador de jugadas abierto
   const warned = useRef(false)                    // ya avisó que queda 1 minuto
   const endAt = useRef(null)                      // momento en que termina el bloque (ms)
   const wakeLock = useRef(null)
@@ -169,6 +171,16 @@ export default function TrainingLive() {
         <button onClick={() => nav(`/coach/team/${teamId}/training/${trainingId}`)} className="text-sm text-slate-400 hover:text-slate-200">← Salir del modo cancha</button>
         <span className="text-xs text-slate-500">Bloque {idx + 1} de {blocks.length}</span>
       </div>
+
+      <button onClick={() => setCaller(true)} className="w-full py-2.5 rounded-xl bg-slate-900 border border-violet-800 hover:border-violet-500 text-sm font-semibold">
+        📣 Llamador de jugadas <span className="text-xs font-normal text-slate-400">· el cronómetro sigue corriendo</span>
+      </button>
+      {caller && (
+        <PlayCaller
+          teamId={teamId} onClose={() => setCaller(false)}
+          extraSources={linked.length ? [{ id: 'block', name: `Jugadas del bloque: ${b.title}`, plays: linked }] : []}
+        />
+      )}
 
       {offline && (
         <p className="text-xs text-amber-300 bg-amber-950/40 border border-amber-800 rounded-lg px-3 py-2">📴 Sin señal: estás usando la copia guardada en el celular. El cronómetro funciona igual.</p>
