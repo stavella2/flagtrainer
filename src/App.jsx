@@ -17,6 +17,7 @@ import PlayerRatingsPage from './pages/PlayerRatingsPage'
 import GeneratorPage from './pages/GeneratorPage'
 import PrintPage from './pages/PrintPage'
 import TrainingLive from './pages/TrainingLive'
+import NotificationsPage from './pages/NotificationsPage'
 import RequireAuth from './components/RequireAuth'
 
 export default function App() {
@@ -30,6 +31,7 @@ export default function App() {
       {/* Requieren sesión iniciada */}
       <Route element={<RequireAuth />}>
         <Route path="/coach" element={<CoachDashboard />} />
+        <Route path="/notificaciones" element={<NotificationsPage />} />
         <Route path="/coach/team/:teamId" element={<TeamDetail />} />
         <Route path="/coach/team/:teamId/training/:trainingId" element={<TrainingEditor />} />
         <Route path="/coach/team/:teamId/training/:trainingId/live" element={<TrainingLive />} />

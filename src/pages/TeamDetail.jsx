@@ -23,6 +23,8 @@ export default function TeamDetail() {
   const [invitingId, setInvitingId] = useState(null)
   const [showInvites, setShowInvites] = useState(false)
   const [invitedNow, setInvitedNow] = useState([])   // a quiénes ya les mandé link en esta visita
+  const [selfPick, setSelfPick] = useState('')
+  const [noPlay, setNoPlay] = useState(() => { try { return localStorage.getItem(`ft_noplay_${teamId}`) === '1' } catch { return false } })
 
   const [newPlayer, setNewPlayer] = useState({ name: '', number: '', position: '', pin: '' })
   const [editingId, setEditingId] = useState(null)
@@ -224,6 +226,41 @@ export default function TeamDetail() {
 
       {tab === 'players' && (
         <>
+          {/* COACH QUE TAMBIÉN JUEGA */}
+          {!membership.playerId && !noPlay && (() => {
+            const free = players.filter(p => !members.some(m => m.player_id === p.id))
+            return (
+              <div className="bg-amber-950/30 border border-amber-800 rounded-xl p-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">🙋 ¿Vos también jugás?</p>
+                    <p className="text-[11px] text-slate-400">
+                      {free.length
+                        ? 'Elegí tu ficha del plantel y queda vinculada a tu cuenta de coach. No hace falta otra cuenta.'
+                        : 'Primero agregate como jugador en el formulario de abajo, y después elegí tu ficha acá.'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => { try { localStorage.setItem(`ft_noplay_${teamId}`, '1') } catch { /* sin storage */ } setNoPlay(true) }}
+                    className="text-[11px] text-slate-500 hover:text-slate-300 shrink-0"
+                  >No juego ✕</button>
+                </div>
+                {free.length > 0 && (
+                  <div className="flex gap-2">
+                    <select value={selfPick} onChange={e => setSelfPick(e.target.value)} className="flex-1 min-w-0 px-2 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+                      <option value="">Elegí tu ficha…</option>
+                      {free.map(p => <option key={p.id} value={p.id}>{p.number != null ? `#${p.number} ` : ''}{p.name}</option>)}
+                    </select>
+                    <button
+                      onClick={() => linkSelf(players.find(p => p.id === selfPick))} disabled={!selfPick}
+                      className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-sm font-semibold disabled:opacity-40 shrink-0"
+                    >Soy yo</button>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
           {/* INVITACIONES */}
           {players.length > 0 && (() => {
             const pending = players.filter(p => !members.some(m => m.player_id === p.id))
@@ -233,7 +270,6 @@ export default function TeamDetail() {
                   <div>
                     <p className="text-sm font-medium">📱 {players.length - pending.length} de {players.length} jugadores tienen cuenta</p>
                     {pending.length > 0 && <p className="text-[11px] text-slate-400">Invitalos para que confirmen asistencia, vean el playbook y usen el chat.</p>}
-                    {!membership.playerId && <p className="text-[11px] text-sky-300 mt-0.5">¿Vos también jugás? Agregate al plantel y tocá "🙋 Soy yo" en tu ficha.</p>}
                   </div>
                   {pending.length > 0 && (
                     <button onClick={() => setShowInvites(s => !s)} className="shrink-0 text-sm px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">
@@ -250,9 +286,6 @@ export default function TeamDetail() {
                     {pending.map(p => (
                       <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-900 rounded-lg px-3 py-2">
                         <span className="text-sm">{p.number != null && <span className="text-slate-500">#{p.number} </span>}{p.name}</span>
-                        {!membership.playerId && (
-                          <button onClick={() => linkSelf(p)} className="text-xs px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 shrink-0">🙋 Soy yo</button>
-                        )}
                         <button
                           onClick={() => invitePlayer(p)} disabled={invitingId === p.id}
                           className={`text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50 ${invitedNow.includes(p.id) ? 'bg-slate-800 text-sky-300' : 'bg-sky-600 hover:bg-sky-500 text-white'}`}

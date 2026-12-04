@@ -15,6 +15,11 @@ if ('serviceWorker' in navigator) {
         console.log('Error al registrar SW:', error);
       });
   });
+
+  // Si la app ya estaba abierta y tocan una notificación, el service worker nos pide ir a esa pantalla
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'navigate' && event.data.url) window.location.href = event.data.url
+  });
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

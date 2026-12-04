@@ -6,6 +6,7 @@ import { useMembership } from '../lib/membership'
 import TrainingBlocks from '../components/TrainingBlocks'
 import CommsButtons from '../components/CommsButtons'
 import MyProfileCard from '../components/MyProfileCard'
+import PushPrompt from '../components/PushPrompt'
 
 const RSVP_LABEL = { yes: 'SÍ', no: 'NO', maybe: 'TAL VEZ' }
 const ATTENDANCE_LABEL = {
@@ -140,6 +141,8 @@ export default function PlayerHome() {
           <button onClick={logout} className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1 bg-slate-800 rounded">Salir</button>
         </div>
       </div>
+
+      <PushPrompt />
 
       <CommsButtons teamId={teamId} isCoach={membership.isCoach} />
 

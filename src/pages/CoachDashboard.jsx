@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getMyMemberships, isCoachRoles, roleInfo } from '../lib/membership'
+import PushPrompt from '../components/PushPrompt'
 
 // "Mis equipos": todos los equipos donde el usuario es coach y/o jugador
 export default function CoachDashboard() {
@@ -137,8 +138,13 @@ export default function CoachDashboard() {
     <div className="max-w-2xl mx-auto p-6 space-y-6 relative">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Mis equipos</h1>
-        <button onClick={logout} className="text-sm text-slate-400 hover:text-slate-200">Salir</button>
+        <div className="flex items-center gap-3">
+          <button onClick={() => nav('/notificaciones')} className="text-lg" title="Notificaciones">🔔</button>
+          <button onClick={logout} className="text-sm text-slate-400 hover:text-slate-200">Salir</button>
+        </div>
       </div>
+
+      <PushPrompt />
 
       {coachesSomewhere && (
         <button
