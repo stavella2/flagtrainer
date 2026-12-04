@@ -303,10 +303,7 @@ export default function TrainingEditor() {
       <div className="flex items-center justify-between gap-2">
         <button onClick={() => nav(`/coach/team/${teamId}`)} className="text-sm text-slate-400 hover:text-slate-200">← Volver</button>
         <div className="flex items-center gap-1.5">
-          {saving && <span className="text-xs text-emerald-400 mr-1">Guardando…</span>}
-          {blocks.length > 0 && (
-            <button onClick={() => nav(`/coach/team/${teamId}/training/${trainingId}/live`)} className="text-xs px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded font-semibold">▶️ Modo cancha</button>
-          )}
+          {saving && <span className="text-xs text-emerald-400">Guardando…</span>}
           <button onClick={duplicateTraining} className="text-xs px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">📑 Duplicar</button>
           <button onClick={deleteTraining} className="text-xs px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-rose-400" title="Eliminar entrenamiento">🗑️</button>
         </div>
@@ -316,6 +313,12 @@ export default function TrainingEditor() {
         <h1 className="text-2xl font-bold">{training.date ? formatTrainingDate(training.date) : 'Entrenamiento'}</h1>
         <p className="text-xs text-slate-500">{team?.name}{start && ` · ${start} a ${addMinutes(start, totalMin)}`} · {totalMin} min</p>
       </div>
+
+      {blocks.length > 0 && (
+        <button onClick={() => nav(`/coach/team/${teamId}/training/${trainingId}/live`)} className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 font-semibold">
+          ▶️ Modo cancha
+        </button>
+      )}
 
       {/* ESTADO */}
       <div className="grid grid-cols-3 gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1">

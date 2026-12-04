@@ -151,21 +151,35 @@ export default function PlaybookPage() {
       {/* ------------- JUGADAS ------------- */}
       {tab !== 'books' && (
         <>
-          <div className="flex gap-2">
-            <input
-              placeholder="Buscar por nombre, formación o #etiqueta…" value={search} onChange={e => setSearch(e.target.value)}
-              className="flex-1 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm outline-none focus:border-emerald-500"
-            />
-            {canEditSide(m.roles, tab) && (
-              <button onClick={() => createPlay(tab)} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold whitespace-nowrap">+ Nueva</button>
-            )}
-            {filtered.length > 0 && (
-              <button onClick={() => nav(`/team/${teamId}/print?side=${tab}`)} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm whitespace-nowrap" title="Imprimir / PDF (muñequera o fichas)">🖨️</button>
-            )}
-            {tab === 'offense' && canEditSide(m.roles, 'offense') && (
-              <button onClick={() => nav(`/team/${teamId}/generator`)} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold whitespace-nowrap" title="Generador de jugadas">✨ Generar</button>
-            )}
-          </div>
+          {/* Houdini: el generador de jugadas */}
+          {tab === 'offense' && canEditSide(m.roles, 'offense') && (
+            <button
+              onClick={() => nav(`/team/${teamId}/generator`)}
+              className="w-full text-left rounded-xl p-4 border border-violet-700 bg-gradient-to-r from-violet-900/70 via-indigo-900/60 to-slate-900 hover:border-violet-400 transition flex items-center gap-3"
+            >
+              <span className="text-4xl leading-none">🎩</span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-bold text-lg leading-tight">Houdini</span>
+                <span className="block text-xs text-violet-200/80">El mago de las jugadas: elegí la situación y saca 3 jugadas de la galera.</span>
+              </span>
+              <span className="text-violet-300 text-xl">›</span>
+            </button>
+          )}
+
+          <input
+            placeholder="Buscar por nombre, formación o #etiqueta…" value={search} onChange={e => setSearch(e.target.value)}
+            className="w-full min-w-0 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm outline-none focus:border-emerald-500"
+          />
+          {(canEditSide(m.roles, tab) || filtered.length > 0) && (
+            <div className="grid grid-cols-2 gap-2">
+              {canEditSide(m.roles, tab) && (
+                <button onClick={() => createPlay(tab)} className="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold">+ Nueva {tab === 'offense' ? 'jugada' : 'defensa'}</button>
+              )}
+              {filtered.length > 0 && (
+                <button onClick={() => nav(`/team/${teamId}/print?side=${tab}`)} className={`py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm ${canEditSide(m.roles, tab) ? '' : 'col-span-2'}`}>🖨️ Imprimir / PDF</button>
+              )}
+            </div>
+          )}
 
           {filtered.length === 0 && (
             <p className="text-sm text-slate-500 text-center py-8">

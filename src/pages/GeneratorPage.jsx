@@ -111,7 +111,13 @@ export default function GeneratorPage() {
   return (
     <div className="max-w-3xl mx-auto p-5 space-y-4">
       <button onClick={() => nav(`/team/${teamId}/playbook`)} className="text-sm text-slate-400 hover:text-slate-200">← Playbook</button>
-      <h1 className="text-2xl font-bold">✨ Generador de jugadas</h1>
+      <div className="flex items-center gap-3">
+        <span className="text-4xl">🎩</span>
+        <div>
+          <h1 className="text-2xl font-bold leading-tight">Houdini</h1>
+          <p className="text-xs text-violet-300">El mago de las jugadas · generador</p>
+        </div>
+      </div>
 
       {/* ---------- OPCIONES ---------- */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
@@ -154,8 +160,8 @@ export default function GeneratorPage() {
           {!hasRatings && <span className="text-[11px] text-slate-500">(calificá el plantel en 📊 Habilidades)</span>}
         </label>
 
-        <button onClick={generate} className="w-full py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">
-          {options.length ? '🔄 Generar otras 3' : '✨ Generar 3 jugadas'}
+        <button onClick={generate} className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 font-semibold">
+          {options.length ? '🎩 Sacar otras 3 de la galera' : '🎩 ¡Abracadabra! Generar 3 jugadas'}
         </button>
       </div>
 

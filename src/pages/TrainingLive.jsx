@@ -12,17 +12,30 @@ const fmt = (sec) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-// Pitido corto (sin archivos de audio)
-function beep() {
+// Sonido: los celulares (sobre todo iPhone) solo dejan sonar una página si el audio
+// se "despierta" con un toque del usuario. Por eso lo creamos al tocar Empezar
+// y después lo reutilizamos para el pitido final.
+let audioCtx = null
+function unlockAudio() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)()
-    ;[0, 0.35, 0.7].forEach(t => {
-      const o = ctx.createOscillator(), g = ctx.createGain()
-      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination)
-      g.gain.setValueAtTime(0.3, ctx.currentTime + t)
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.25)
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.25)
-    })
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
+    // Un sonido mudo para terminar de habilitarlo en iOS
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain()
+    g.gain.value = 0; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.01)
+  } catch { /* sin audio */ }
+}
+function beep(times = 3, freq = 880) {
+  try {
+    if (!audioCtx) return
+    for (let i = 0; i < times; i++) {
+      const t = audioCtx.currentTime + i * 0.35
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain()
+      o.frequency.value = freq; o.type = 'square'; o.connect(g); g.connect(audioCtx.destination)
+      g.gain.setValueAtTime(0.35, t)
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28)
+      o.start(t); o.stop(t + 0.3)
+    }
   } catch { /* sin audio */ }
 }
 
@@ -38,6 +51,8 @@ export default function TrainingLive() {
   const [remaining, setRemaining] = useState(0)   // segundos
   const [running, setRunning] = useState(false)
   const [finished, setFinished] = useState(false) // terminó el tiempo del bloque actual
+  const [sound, setSound] = useState(true)
+  const warned = useRef(false)                    // ya avisó que queda 1 minuto
   const endAt = useRef(null)                      // momento en que termina el bloque (ms)
   const wakeLock = useRef(null)
 
@@ -64,11 +79,16 @@ export default function TrainingLive() {
       const left = (endAt.current - Date.now()) / 1000
       if (left <= 0) {
         setRemaining(0); setRunning(false); setFinished(true)
-        beep(); navigator.vibrate?.([400, 150, 400, 150, 400])
-      } else setRemaining(left)
+        if (sound) beep(4, 880)
+        navigator.vibrate?.([400, 150, 400, 150, 400])
+      } else {
+        // Aviso cortito cuando falta 1 minuto (si el bloque dura más de 2)
+        if (!warned.current && left <= 60 && left > 58 && sound && (blocks[idx]?.duration_min || 0) > 2) { warned.current = true; beep(1, 660) }
+        setRemaining(left)
+      }
     }, 250)
     return () => clearInterval(t)
-  }, [running])
+  }, [running, sound, idx, blocks])
 
   // Mantener la pantalla prendida mientras corre
   useEffect(() => {
@@ -81,6 +101,7 @@ export default function TrainingLive() {
 
   function play() {
     if (remaining <= 0) return
+    unlockAudio()
     endAt.current = Date.now() + remaining * 1000
     setRunning(true); setFinished(false)
   }
@@ -91,12 +112,14 @@ export default function TrainingLive() {
   }
   function goTo(i) {
     if (i < 0 || i >= blocks.length) return
+    warned.current = false
     setIdx(i); setRunning(false); setFinished(false)
     setRemaining((blocks[i].duration_min || 0) * 60)
   }
   function nextAndStart() {
     const i = idx + 1
     if (i >= blocks.length) return
+    unlockAudio()
     goTo(i)
     endAt.current = Date.now() + (blocks[i].duration_min || 0) * 60000
     setRunning(true)
@@ -151,8 +174,10 @@ export default function TrainingLive() {
             : <button onClick={play} disabled={remaining <= 0} className="col-span-2 py-3 rounded-xl bg-emerald-600 text-xl font-bold disabled:opacity-40">▶ {remaining < total ? 'Seguir' : 'Empezar'}</button>}
           <button onClick={() => goTo(idx + 1)} disabled={!next} className="py-3 rounded-xl bg-slate-800 text-xl disabled:opacity-30">⏭</button>
         </div>
-        <div className="flex gap-2 justify-center">
+        <div className="flex flex-wrap gap-2 justify-center">
           <button onClick={addMinute} className="text-xs px-3 py-1.5 rounded-lg bg-slate-800">+1 min</button>
+          <button onClick={() => { setSound(v => !v); unlockAudio() }} className="text-xs px-3 py-1.5 rounded-lg bg-slate-800" title="Sonido al terminar cada bloque">{sound ? '🔊' : '🔇'}</button>
+          <button onClick={() => { unlockAudio(); beep(1, 880) }} className="text-xs px-3 py-1.5 rounded-lg bg-slate-800" title="Probar el sonido">Probar sonido</button>
           {finished && next && <button onClick={nextAndStart} className="text-sm px-4 py-1.5 rounded-lg bg-emerald-600 font-semibold">Siguiente: {next.title} ▶</button>}
           {finished && !next && <span className="text-sm text-emerald-300">🏁 ¡Fin del entrenamiento!</span>}
         </div>

@@ -153,6 +153,16 @@ export default function TeamDetail() {
     setInvitingId(null)
   }
 
+  // Un coach que también juega: vincula su cuenta con su ficha (sin segunda cuenta)
+  async function linkSelf(p) {
+    if (!confirm(`¿Vos sos ${p.name}? Tu cuenta queda vinculada a esta ficha: vas a poder confirmar asistencia y ver tu perfil de jugador, sin perder tu rol de coach.`)) return
+    const { data, error } = await supabase.rpc('link_self_to_player', { p_player: p.id })
+    if (error) return alert(error.message)
+    if (data?.error) return alert(data.error)
+    notify(`🙋 Listo, ahora también sos ${p.name} en el plantel`)
+    setTimeout(() => window.location.reload(), 1200)
+  }
+
   // Solo coaches: si un jugador entra acá, lo mandamos a su vista
   if (!membership.loading && !membership.isCoach) {
     return <Navigate to={membership.isMember ? `/team/${teamId}` : '/coach'} replace />
@@ -178,9 +188,9 @@ export default function TeamDetail() {
       </div>
 
       <div className="flex gap-2">
-        <button onClick={() => setTab('players')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'players' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Jugadores ({players.length})</button>
-        <button onClick={() => setTab('trainings')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'trainings' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Entrenamientos ({trainings.length})</button>
-        <button onClick={() => setTab('staff')} className={`flex-1 py-2 rounded-lg font-medium transition ${tab === 'staff' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Staff ({coachCount})</button>
+        <button onClick={() => setTab('players')} className={`flex-1 py-2 px-1 rounded-lg text-sm font-medium transition ${tab === 'players' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Jugadores ({players.length})</button>
+        <button onClick={() => setTab('trainings')} className={`flex-1 py-2 px-1 rounded-lg text-sm font-medium transition ${tab === 'trainings' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Entrenamientos ({trainings.length})</button>
+        <button onClick={() => setTab('staff')} className={`flex-1 py-2 px-1 rounded-lg text-sm font-medium transition ${tab === 'staff' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>Staff ({coachCount})</button>
       </div>
 
       <CommsButtons teamId={teamId} isCoach />
@@ -223,6 +233,7 @@ export default function TeamDetail() {
                   <div>
                     <p className="text-sm font-medium">📱 {players.length - pending.length} de {players.length} jugadores tienen cuenta</p>
                     {pending.length > 0 && <p className="text-[11px] text-slate-400">Invitalos para que confirmen asistencia, vean el playbook y usen el chat.</p>}
+                    {!membership.playerId && <p className="text-[11px] text-sky-300 mt-0.5">¿Vos también jugás? Agregate al plantel y tocá "🙋 Soy yo" en tu ficha.</p>}
                   </div>
                   {pending.length > 0 && (
                     <button onClick={() => setShowInvites(s => !s)} className="shrink-0 text-sm px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">
@@ -239,6 +250,9 @@ export default function TeamDetail() {
                     {pending.map(p => (
                       <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-900 rounded-lg px-3 py-2">
                         <span className="text-sm">{p.number != null && <span className="text-slate-500">#{p.number} </span>}{p.name}</span>
+                        {!membership.playerId && (
+                          <button onClick={() => linkSelf(p)} className="text-xs px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 shrink-0">🙋 Soy yo</button>
+                        )}
                         <button
                           onClick={() => invitePlayer(p)} disabled={invitingId === p.id}
                           className={`text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50 ${invitedNow.includes(p.id) ? 'bg-slate-800 text-sky-300' : 'bg-sky-600 hover:bg-sky-500 text-white'}`}
@@ -281,9 +295,9 @@ export default function TeamDetail() {
 
               return (
                 <div key={p.id} className={`border rounded-xl overflow-hidden transition ${isInjured ? 'bg-rose-950/20 border-rose-900' : 'bg-slate-900 border-slate-800'}`}>
-                  <div className="p-3 flex items-center justify-between">
-                    <div>
-                      <p className="font-medium flex items-center gap-2">
+                  <div className="p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         {p.number && <span className="bg-slate-800 text-slate-300 text-xs px-2 py-0.5 rounded">#{p.number}</span>}
                         {p.name}
                         {isInjured && <span className="text-rose-400 text-xs font-normal">| 🤕 Lesionado</span>}
@@ -292,7 +306,7 @@ export default function TeamDetail() {
                       {hasAccount && <p className="text-[10px] text-emerald-400 mt-1">📱 Tiene cuenta</p>}
                       {p.position && <p className="text-xs text-slate-500 mt-1">{p.position}</p>}
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center justify-end gap-1 ml-auto">
                       {!hasAccount && (
                         <button onClick={() => invitePlayer(p)} disabled={invitingId === p.id} className="text-xs bg-sky-900/60 hover:bg-sky-800 text-sky-300 px-2 py-1.5 rounded transition disabled:opacity-50" title="Mandarle el link para que cree su cuenta">📲 Invitar</button>
                       )}
@@ -351,7 +365,7 @@ export default function TeamDetail() {
         const today = toLocalDateStr()
         const upcoming = trainings.filter(t => t.date >= today).sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')))
         const past = trainings.filter(t => t.date < today)
-        const card = (t) => {
+        const card = (t, isNext = false) => {
           const st = TRAINING_STATUS[t.status] || TRAINING_STATUS.draft
           const rs = trainingRsvps.filter(r => r.training_id === t.id)
           const count = (v) => rs.filter(r => r.status === v).length
@@ -368,6 +382,12 @@ export default function TeamDetail() {
                   <span className="text-xs ml-auto">✅ {count('yes')} · ❔ {count('maybe')} · ❌ {count('no')} · ⏳ {Math.max(0, players.filter(p => p.active !== false).length - rs.length)}</span>
                 )}
               </div>
+              {isNext && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); nav(`/coach/team/${teamId}/training/${t.id}/live`) }}
+                  className="mt-3 w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-sm font-semibold"
+                >▶️ Modo cancha</button>
+              )}
             </div>
           )
         }
@@ -377,14 +397,14 @@ export default function TeamDetail() {
             <div className="space-y-2">
               <p className="text-xs text-slate-500 uppercase tracking-wide">Próximos</p>
               {upcoming.length === 0 && <p className="text-sm text-slate-500 text-center py-4">No hay entrenamientos programados.</p>}
-              {upcoming.map(card)}
+              {upcoming.map((t, i) => card(t, i === 0))}
             </div>
             {past.length > 0 && (
               <div className="space-y-2">
                 <button onClick={() => setShowPast(s => !s)} className="w-full flex items-center justify-between text-xs text-slate-500 uppercase tracking-wide py-1">
                   <span>Anteriores ({past.length})</span><span>{showPast ? '▲' : '▼'}</span>
                 </button>
-                {showPast && past.map(card)}
+                {showPast && past.map(t => card(t))}
               </div>
             )}
           </>
