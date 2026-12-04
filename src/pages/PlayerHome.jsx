@@ -146,9 +146,14 @@ export default function PlayerHome() {
 
       <CommsButtons teamId={teamId} isCoach={membership.isCoach} />
 
-      <button onClick={() => nav(`/team/${teamId}/playbook`)} className="w-full py-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-600 font-semibold transition">
-        📘 Playbook del equipo
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={() => nav(`/team/${teamId}/playbook`)} className="py-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-600 font-semibold transition">
+          📘 Playbook
+        </button>
+        <button onClick={() => nav(`/team/${teamId}/quiz`)} className="py-3 rounded-xl bg-slate-900 border border-amber-800/70 hover:border-amber-500 font-semibold transition">
+          🧠 Quiz
+        </button>
+      </div>
 
       <MyProfileCard teamId={teamId} />
 

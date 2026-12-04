@@ -217,6 +217,9 @@ export default function TeamDetail() {
         <button onClick={() => nav(`/coach/team/${teamId}/ratings`)} className="py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
           📊 Habilidades
         </button>
+        <button onClick={() => nav(`/team/${teamId}/quiz`)} className="col-span-2 py-2 rounded-lg bg-slate-900 border border-amber-800/70 hover:border-amber-500 text-sm font-semibold transition">
+          🧠 Quiz del playbook · ranking y jugadas que más cuestan
+        </button>
       </div>
 
       {membership.playerId && (

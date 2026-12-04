@@ -1,9 +1,22 @@
-import { lazy, Suspense } from 'react'
+import { lazy as reactLazy, Suspense } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import CoachLogin from './pages/CoachLogin'
 import CoachDashboard from './pages/CoachDashboard'
 import RequireAuth from './components/RequireAuth'
 import { UIHost } from './lib/ui'
+import UpdateBanner from './components/UpdateBanner'
+
+// Si después de publicar una versión nueva alguien tenía la app abierta, al entrar a una
+// pantalla puede pedir un archivo que ya no existe. En ese caso recargamos (una sola vez).
+const lazy = (load) => reactLazy(() => load().catch((err) => {
+  const last = Number(sessionStorage.getItem('ft_chunk_reload') || 0)
+  if (Date.now() - last > 30000) {
+    sessionStorage.setItem('ft_chunk_reload', String(Date.now()))
+    window.location.reload()
+    return new Promise(() => {})
+  }
+  throw err
+}))
 
 // Cada pantalla se descarga recién cuando se abre: la app arranca mucho más rápido en el celular.
 // (Login y "Mis equipos" van incluidas porque son lo primero que se ve.)
@@ -22,6 +35,7 @@ const ChatPage = lazy(() => import('./pages/ChatPage'))
 const RatingsPage = lazy(() => import('./pages/RatingsPage'))
 const PlayerRatingsPage = lazy(() => import('./pages/PlayerRatingsPage'))
 const GeneratorPage = lazy(() => import('./pages/GeneratorPage'))
+const QuizPage = lazy(() => import('./pages/QuizPage'))
 const PrintPage = lazy(() => import('./pages/PrintPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 
@@ -33,6 +47,7 @@ export default function App() {
   return (
     <>
       <UIHost />
+      <UpdateBanner />
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<CoachLogin />} />
@@ -54,6 +69,7 @@ export default function App() {
             <Route path="/team/:teamId/playbook" element={<PlaybookPage />} />
             <Route path="/team/:teamId/plays/:playId" element={<PlayEditor />} />
             <Route path="/team/:teamId/generator" element={<GeneratorPage />} />
+            <Route path="/team/:teamId/quiz" element={<QuizPage />} />
             <Route path="/team/:teamId/print" element={<PrintPage />} />
             <Route path="/team/:teamId/playbook/:playbookId/wristband" element={<WristbandPage />} />
             <Route path="/team/:teamId/news" element={<NewsPage />} />

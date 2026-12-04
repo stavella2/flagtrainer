@@ -63,6 +63,7 @@ const PlayCanvas = forwardRef(function PlayCanvas({
   selectedId = null, mode = 'move', draft = null,
   onFieldTap, onPlayerTap, onPlayerDragEnd, onZoneTap, onZoneDragEnd,
   positions = null,   // animación: { id: {x, y} } con la posición actual de cada jugador
+  highlightId = null, // resalta un jugador con un aro amarillo (quiz)
 }, ref) {
   const players = diagram?.players || []
   const routes = diagram?.routes || []
@@ -139,6 +140,9 @@ const PlayCanvas = forwardRef(function PlayCanvas({
               {myRoutes.map(r => <RouteShape key={r.id} route={r} color={colors.route} />)}
               {isDraftOwner && draft.points.length >= 4 && (
                 <RouteShape route={{ ...draft, points: draft.points }} color="#ffffff" opacity={0.9} />
+              )}
+              {highlightId === p.id && (
+                <Circle radius={PLAYER_R + 5} stroke="#facc15" strokeWidth={2.5} dash={[4, 2]} listening={false} />
               )}
               <Circle
                 radius={PLAYER_R} fill={colors.fill}

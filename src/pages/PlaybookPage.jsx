@@ -168,6 +168,21 @@ export default function PlaybookPage() {
             </button>
           )}
 
+          {/* Quiz del playbook: para todos */}
+          {plays.filter(p => p.diagram?.players?.length).length >= 2 && (
+            <button
+              onClick={() => nav(`/team/${teamId}/quiz`)}
+              className="w-full text-left rounded-xl p-3 border border-amber-700/70 bg-gradient-to-r from-amber-900/50 to-slate-900 hover:border-amber-400 transition flex items-center gap-3"
+            >
+              <span className="text-3xl leading-none">🧠</span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-bold leading-tight">Quiz del playbook</span>
+                <span className="block text-xs text-amber-200/80">¿Te sabés las jugadas? Jugá y subí en el ranking del mes.</span>
+              </span>
+              <span className="text-amber-300 text-xl">›</span>
+            </button>
+          )}
+
           <input
             placeholder="Buscar por nombre, formación o #etiqueta…" value={search} onChange={e => setSearch(e.target.value)}
             className="w-full min-w-0 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm outline-none focus:border-emerald-500"

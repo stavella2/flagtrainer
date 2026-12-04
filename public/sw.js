@@ -4,7 +4,7 @@
 
 // - Guarda la app en el celular para que abra aunque no haya señal
 
-const CACHE = 'flagtrainer-v2'
+const CACHE = 'flagtrainer-v3'
 const SHELL = ['/', '/index.html', '/manifest.json', '/pwa-192x192.png', '/pwa-512x512.png', '/badge-96.png', '/favicon.svg']
 
 // Que la versión nueva del service worker se active enseguida
@@ -44,7 +44,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Archivos de la app (JS/CSS con nombre único por versión) e íconos: primero la copia guardada
-  if (url.pathname.startsWith('/assets/') || SHELL.includes(url.pathname)) {
+  // (index.html no: esa siempre va a internet, para enterarnos de las versiones nuevas)
+  const isPage = url.pathname === '/' || url.pathname === '/index.html'
+  if (url.pathname.startsWith('/assets/') || (SHELL.includes(url.pathname) && !isPage)) {
     event.respondWith((async () => {
       const cached = await caches.match(req)
       if (cached) return cached
