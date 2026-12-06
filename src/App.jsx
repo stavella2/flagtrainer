@@ -38,6 +38,11 @@ const GeneratorPage = lazy(() => import('./pages/GeneratorPage'))
 const QuizPage = lazy(() => import('./pages/QuizPage'))
 const PrintPage = lazy(() => import('./pages/PrintPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const FederationsPage = lazy(() => import('./pages/FederationsPage'))
+const FederationPage = lazy(() => import('./pages/FederationPage'))
+const LeaguePage = lazy(() => import('./pages/LeaguePage'))
+const MatchPage = lazy(() => import('./pages/MatchPage'))
+const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 
 function Loading() {
   return <div className="p-6 text-slate-400">Cargando…</div>
@@ -74,6 +79,11 @@ export default function App() {
             <Route path="/team/:teamId/playbook/:playbookId/wristband" element={<WristbandPage />} />
             <Route path="/team/:teamId/news" element={<NewsPage />} />
             <Route path="/team/:teamId/chat/:channel" element={<ChatPage />} />
+            <Route path="/team/:teamId/calendario" element={<CalendarPage />} />
+            <Route path="/federaciones" element={<FederationsPage />} />
+            <Route path="/federacion/:fedId" element={<FederationPage />} />
+            <Route path="/liga/:leagueId" element={<LeaguePage />} />
+            <Route path="/liga/:leagueId/partido/:matchId" element={<MatchPage />} />
           </Route>
         </Routes>
       </Suspense>

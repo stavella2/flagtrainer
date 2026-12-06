@@ -7,6 +7,7 @@ import TrainingBlocks from '../components/TrainingBlocks'
 import CommsButtons from '../components/CommsButtons'
 import MyProfileCard from '../components/MyProfileCard'
 import PlayerEvolution from '../components/PlayerEvolution'
+import TeamLeagues from '../components/TeamLeagues'
 import PushPrompt from '../components/PushPrompt'
 
 const RSVP_LABEL = { yes: 'SÍ', no: 'NO', maybe: 'TAL VEZ' }
@@ -154,7 +155,12 @@ export default function PlayerHome() {
         <button onClick={() => nav(`/team/${teamId}/quiz`)} className="py-3 rounded-xl bg-slate-900 border border-amber-800/70 hover:border-amber-500 font-semibold transition">
           🧠 Quiz
         </button>
+        <button onClick={() => nav(`/team/${teamId}/calendario`)} className="col-span-2 py-2.5 rounded-xl bg-slate-900 border border-sky-800/70 hover:border-sky-500 text-sm font-semibold transition">
+          📆 Calendario de la temporada
+        </button>
       </div>
+
+      <TeamLeagues teamId={teamId} isHead={false} />
 
       <MyProfileCard teamId={teamId} />
       {playerId && <PlayerEvolution playerId={playerId} title="📈 Mi evolución" defaultOpen={false} />}

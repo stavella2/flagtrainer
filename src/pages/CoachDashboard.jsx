@@ -155,6 +155,10 @@ export default function CoachDashboard() {
         + Crear equipo
       </button>
 
+      <button onClick={() => nav('/federaciones')} className="w-full py-2.5 rounded-lg bg-slate-900 border border-sky-900 hover:border-sky-600 text-sm font-semibold">
+        🏛️ Federaciones y ligas
+      </button>
+
       {memberships.length === 0 && (
         <p className="text-slate-400 text-center py-8 text-sm">
           Todavía no estás en ningún equipo. Creá uno, o abrí el link de invitación que te pasó tu coach.

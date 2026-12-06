@@ -3,6 +3,7 @@ import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { toLocalDateStr, TRAINING_STATUS, formatTrainingDate } from '../lib/utils'
 import { useMembership, createInvite, shareLink } from '../lib/membership'
+import TeamLeagues from '../components/TeamLeagues'
 import StaffPanel from '../components/StaffPanel'
 import CommsButtons from '../components/CommsButtons'
 import { toast, confirmDialog, promptDialog } from '../lib/ui'
@@ -217,10 +218,15 @@ export default function TeamDetail() {
         <button onClick={() => nav(`/coach/team/${teamId}/ratings`)} className="py-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-600 font-semibold transition">
           📊 Habilidades
         </button>
-        <button onClick={() => nav(`/team/${teamId}/quiz`)} className="col-span-2 py-2 rounded-lg bg-slate-900 border border-amber-800/70 hover:border-amber-500 text-sm font-semibold transition">
-          🧠 Quiz del playbook · ranking y jugadas que más cuestan
+        <button onClick={() => nav(`/team/${teamId}/quiz`)} className="py-2.5 rounded-lg bg-slate-900 border border-amber-800/70 hover:border-amber-500 text-sm font-semibold transition">
+          🧠 Quiz
+        </button>
+        <button onClick={() => nav(`/team/${teamId}/calendario`)} className="py-2.5 rounded-lg bg-slate-900 border border-sky-800/70 hover:border-sky-500 text-sm font-semibold transition">
+          📆 Calendario
         </button>
       </div>
+
+      <TeamLeagues teamId={teamId} isHead={membership.isHead} />
 
       {membership.playerId && (
         <button onClick={() => nav(`/team/${teamId}`)} className="w-full text-xs py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200">
