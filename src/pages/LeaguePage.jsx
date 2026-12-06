@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { toast, confirmDialog } from '../lib/ui'
 import { computeStandings, fmtMatchDate, MATCH_STATUS } from '../lib/league'
 import { PointsFields } from './FederationPage'
+import LeagueRegistry from '../components/LeagueRegistry'
 
 const input = 'w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm'
 const LEADER_KINDS = [
@@ -42,9 +43,14 @@ export default function LeaguePage() {
   if (!data?.league) return <div className="p-6 text-slate-400">No encontramos esta liga.</div>
 
   const { league, federation, can_edit: canEdit } = data
-  const tabBtn = (key, label) => (
-    <button onClick={() => setTab(key)} className={`flex-1 py-2 rounded-lg text-xs font-semibold ${tab === key ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}`}>{label}</button>
-  )
+  const tabBtn = (key, label) => {
+    const [icon, ...rest] = label.split(' ')
+    return (
+      <button onClick={() => setTab(key)} className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold leading-tight ${tab === key ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
+        <span className="block text-base leading-none mb-0.5">{icon}</span>{rest.join(' ')}
+      </button>
+    )
+  }
 
   return (
     <div className="max-w-2xl mx-auto p-4 space-y-4">
@@ -63,7 +69,8 @@ export default function LeaguePage() {
         {tabBtn('tabla', '📊 Tabla')}
         {tabBtn('fixture', '📅 Fixture')}
         {tabBtn('lideres', '⭐ Líderes')}
-        {tabBtn('equipos', `👥 Equipos`)}
+        {tabBtn('equipos', '👥 Equipos')}
+        {tabBtn('fichas', '🪪 Fichas')}
       </div>
 
       {tab === 'tabla' && <Standings rows={standings} />}
@@ -71,6 +78,7 @@ export default function LeaguePage() {
       {tab === 'lideres' && <Leaders leaders={data.leaders} teamsById={teamsById} />}
       {tab === 'equipos' && <Teams data={data} canEdit={canEdit} onChange={load} />}
       {tab === 'equipos' && canEdit && <LeagueSettings league={league} onChange={load} nav={nav} />}
+      {tab === 'fichas' && <LeagueRegistry leagueId={league.id} />}
     </div>
   )
 }

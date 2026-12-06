@@ -131,6 +131,8 @@ function MatchEditor({ ov, match, detail, home, away, onCancel, onSaved, onDelet
   })
 
   // Sumar los TD de cada equipo para sugerir el resultado (6 por TD; los extra se ajustan a mano)
+  // Si la liga usa habilitaciones, marcamos a los que no están habilitados
+  const usesReg = Object.values(rosters).flat().some(p => p.reg)
   const tdTotal = (teamId) => Object.values(stats).filter(s => s.team_id === teamId).reduce((a, s) => a + (s.touchdowns || 0), 0)
 
   async function save() {
@@ -204,7 +206,10 @@ function MatchEditor({ ov, match, detail, home, away, onCancel, onSaved, onDelet
                 </div>
                 {rosters[t.id].map(p => (
                   <div key={p.id} className="grid items-center px-3 py-1.5 text-sm" style={{ gridTemplateColumns: STAT_COLS }}>
-                    <span className="truncate">{p.number != null && <span className="text-slate-500">#{p.number} </span>}{p.name}</span>
+                    <span className="truncate">
+                      {p.number != null && <span className="text-slate-500">#{p.number} </span>}{p.name}
+                      {usesReg && p.reg !== 'enabled' && <span className="block text-[10px] text-amber-300">⚠️ no habilitado</span>}
+                    </span>
                     {STATS.map(s => {
                       const v = stats[p.id]?.[s.key] || 0
                       return (

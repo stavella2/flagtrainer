@@ -43,6 +43,7 @@ const FederationPage = lazy(() => import('./pages/FederationPage'))
 const LeaguePage = lazy(() => import('./pages/LeaguePage'))
 const MatchPage = lazy(() => import('./pages/MatchPage'))
 const CalendarPage = lazy(() => import('./pages/CalendarPage'))
+const MyDocsPage = lazy(() => import('./pages/MyDocsPage'))
 
 function Loading() {
   return <div className="p-6 text-slate-400">Cargando…</div>
@@ -80,6 +81,7 @@ export default function App() {
             <Route path="/team/:teamId/news" element={<NewsPage />} />
             <Route path="/team/:teamId/chat/:channel" element={<ChatPage />} />
             <Route path="/team/:teamId/calendario" element={<CalendarPage />} />
+            <Route path="/team/:teamId/habilitacion" element={<MyDocsPage />} />
             <Route path="/federaciones" element={<FederationsPage />} />
             <Route path="/federacion/:fedId" element={<FederationPage />} />
             <Route path="/liga/:leagueId" element={<LeaguePage />} />

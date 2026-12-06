@@ -226,7 +226,7 @@ export default function TeamDetail() {
         </button>
       </div>
 
-      <TeamLeagues teamId={teamId} isHead={membership.isHead} />
+      <TeamLeagues teamId={teamId} isHead={membership.isHead} isCoach />
 
       {membership.playerId && (
         <button onClick={() => nav(`/team/${teamId}`)} className="w-full text-xs py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200">

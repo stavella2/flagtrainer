@@ -7,7 +7,7 @@ import { toLocalDateStr } from '../lib/utils'
 
 // Ligas del equipo: invitaciones (el head coach las acepta), ligas y próximo partido.
 // No muestra nada si el equipo no está en ninguna liga.
-export default function TeamLeagues({ teamId, isHead }) {
+export default function TeamLeagues({ teamId, isHead, isCoach = false }) {
   const nav = useNavigate()
   const [leagues, setLeagues] = useState(null)
   const [next, setNext] = useState(null)
@@ -80,6 +80,19 @@ export default function TeamLeagues({ teamId, isHead }) {
               </button>
             ))}
           </div>
+          {isCoach ? (
+            <div className="flex flex-wrap gap-1.5">
+              {mine.map(l => (
+                <button key={l.league_id} onClick={() => nav(`/liga/${l.league_id}?tab=fichas`)} className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700">
+                  🪪 Fichas{mine.length > 1 ? ` · ${l.name}` : ''}: inscripción, aptos y cuotas ›
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button onClick={() => nav(`/team/${teamId}/habilitacion`)} className="w-full text-left text-sm px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">
+              🪪 Mi habilitación: apto médico y cuotas ›
+            </button>
+          )}
         </div>
       )}
     </div>
