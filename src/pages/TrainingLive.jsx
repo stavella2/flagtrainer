@@ -177,7 +177,7 @@ export default function TrainingLive() {
       </button>
       {caller && (
         <PlayCaller
-          teamId={teamId} onClose={() => setCaller(false)}
+          teamId={teamId} onClose={() => setCaller(false)} canLog trainingId={trainingId}
           extraSources={linked.length ? [{ id: 'block', name: `Jugadas del bloque: ${b.title}`, plays: linked }] : []}
         />
       )}

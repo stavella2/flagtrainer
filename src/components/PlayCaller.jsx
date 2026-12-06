@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import PlayViewer from './play/PlayViewer'
+import { loadPlayStats, pctCls } from '../lib/playStats'
+import { toast } from '../lib/ui'
 
 // 📣 Llamador de jugadas
 // Pantalla completa para la cancha: el coach marca el número de la muñequera y
@@ -27,7 +29,8 @@ function speak(text) {
   } catch { /* sin voz */ }
 }
 
-export default function PlayCaller({ teamId, onClose, extraSources = [], initialSource = null }) {
+// canLog: el coach puede marcar si cada jugada "salió" o "no salió" (matchId / trainingId dicen dónde)
+export default function PlayCaller({ teamId, onClose, extraSources = [], initialSource = null, canLog = false, matchId = null, trainingId = null, title = null }) {
   const [books, setBooks] = useState([])      // [{id, name, plays:[...] }]
   const [loading, setLoading] = useState(true)
   const [offline, setOffline] = useState(false)
@@ -38,8 +41,12 @@ export default function PlayCaller({ teamId, onClose, extraSources = [], initial
   const [voice, setVoice] = useState(true)
   const [history, setHistory] = useState([])  // números llamados, último primero
   const wakeLock = useRef(null)
+  const [stats, setStats] = useState({})
+  const [logged, setLogged] = useState({})    // número de llamada → true/false ya marcado
+  const [callSeq, setCallSeq] = useState(0)   // cada llamada es una nueva oportunidad de marcar
+  const [tally, setTally] = useState({ ok: 0, fail: 0 })
 
-  useEffect(() => { load() }, [teamId])
+  useEffect(() => { load(); if (canLog) loadPlayStats(teamId).then(setStats) }, [teamId])
 
   // Pantalla siempre prendida mientras está abierto
   useEffect(() => {
@@ -87,11 +94,26 @@ export default function PlayCaller({ teamId, onClose, extraSources = [], initial
   function call(n, { practice = false } = {}) {
     if (!n || n < 1 || n > plays.length) return
     setCurrent(n)
+    setCallSeq(x => x + 1)
     setTyped('')
     setHidden(practice)
     setHistory(h => [n, ...h.filter(x => x !== n)].slice(0, 12))
     navigator.vibrate?.(40)
     if (voice) speak(practice ? `¡${n}! ¡${n}!` : `${n}, ${plays[n - 1].name}`)
+  }
+
+  async function logResult(success) {
+    if (!play || logged[callSeq] !== undefined) return
+    setLogged(l => ({ ...l, [callSeq]: success }))
+    setTally(t => success ? { ...t, ok: t.ok + 1 } : { ...t, fail: t.fail + 1 })
+    navigator.vibrate?.(20)
+    const { error } = await supabase.from('play_results').insert({ play_id: play.id, team_id: teamId, success, match_id: matchId, training_id: trainingId })
+    if (error) { toast('No se pudo guardar: ' + error.message); return }
+    setStats(st => {
+      const cur = st[play.id] || { tries: 0, ok: 0 }
+      const tries = cur.tries + 1, ok = cur.ok + (success ? 1 : 0)
+      return { ...st, [play.id]: { ...cur, tries, ok, pct: Math.round((ok / tries) * 100) } }
+    })
   }
 
   function press(d) {
@@ -116,7 +138,7 @@ export default function PlayCaller({ teamId, onClose, extraSources = [], initial
       <div className="max-w-xl mx-auto p-4 space-y-3 pb-10">
         <div className="flex items-center justify-between gap-2">
           <button onClick={onClose} className="text-sm text-slate-400 hover:text-slate-200 shrink-0">✕ Cerrar</button>
-          <h1 className="font-bold">📣 Llamador</h1>
+          <h1 className="font-bold truncate">📣 {title || 'Llamador'}</h1>
           <button onClick={() => { setVoice(v => !v); if (!voice) speak('Voz activada') }} className="text-sm px-2 py-1 rounded-lg bg-slate-800 shrink-0" title="Cantar la jugada en voz alta">{voice ? '🗣️ Voz' : '🔇 Voz'}</button>
         </div>
 
@@ -143,13 +165,28 @@ export default function PlayCaller({ teamId, onClose, extraSources = [], initial
                     : play ? (
                       <>
                         <p className="text-2xl font-bold leading-tight truncate">{play.name}</p>
-                        <p className="text-xs text-slate-400">{play.side === 'offense' ? '⚔️ Ofensiva' : '🛡️ Defensa'}</p>
+                        <p className="text-xs text-slate-400">
+                          {play.side === 'offense' ? '⚔️ Ofensiva' : '🛡️ Defensa'}
+                          {stats[play.id] && <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] ${pctCls(stats[play.id].pct)}`}>📈 {stats[play.id].pct}% · {stats[play.id].tries}</span>}
+                        </p>
                       </>
                     ) : <p className="text-sm text-slate-400">Marcá un número de la muñequera o tocá 🎲.</p>}
                 </div>
               </div>
               {play && !typed && hidden && (
                 <button onClick={() => setHidden(false)} className="w-full py-4 bg-emerald-700 hover:bg-emerald-600 font-bold text-lg">👀 Mostrar la jugada</button>
+              )}
+              {canLog && play && !typed && (
+                logged[callSeq] === undefined ? (
+                  <div className="grid grid-cols-2 border-t border-slate-800">
+                    <button onClick={() => logResult(true)} className="py-3 bg-emerald-900/40 hover:bg-emerald-800/60 font-semibold">✅ Salió</button>
+                    <button onClick={() => logResult(false)} className="py-3 bg-rose-900/30 hover:bg-rose-800/50 font-semibold border-l border-slate-800">❌ No salió</button>
+                  </div>
+                ) : (
+                  <p className="text-center text-xs py-2 border-t border-slate-800 text-slate-400">
+                    Anotado: {logged[callSeq] ? '✅ salió' : '❌ no salió'} · hoy {tally.ok}/{tally.ok + tally.fail}
+                  </p>
+                )
               )}
             </div>
 

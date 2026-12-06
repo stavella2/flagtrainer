@@ -114,7 +114,7 @@ function EventRow({ e, teamId, isCoach, nav, past }) {
   const d = e.date ? new Date(e.date + 'T12:00') : null
   const isMatch = e.kind === 'match'
   const open = () => {
-    if (isMatch) nav(`/liga/${e.raw.league_id}/partido/${e.raw.id}`)
+    if (isMatch) nav(`/team/${teamId}/partido/${e.raw.id}`)
     else if (isCoach) nav(`/coach/team/${teamId}/training/${e.raw.id}`)
   }
   const cal = !past && googleCalendarUrl(e)

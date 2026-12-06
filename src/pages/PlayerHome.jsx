@@ -160,7 +160,7 @@ export default function PlayerHome() {
         </button>
       </div>
 
-      <TeamLeagues teamId={teamId} isHead={false} />
+      <TeamLeagues teamId={teamId} isHead={false} playerId={playerId} />
 
       <MyProfileCard teamId={teamId} />
       {playerId && <PlayerEvolution playerId={playerId} title="📈 Mi evolución" defaultOpen={false} />}

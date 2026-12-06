@@ -7,11 +7,12 @@ import { toLocalDateStr } from '../lib/utils'
 
 // Ligas del equipo: invitaciones (el head coach las acepta), ligas y próximo partido.
 // No muestra nada si el equipo no está en ninguna liga.
-export default function TeamLeagues({ teamId, isHead, isCoach = false }) {
+export default function TeamLeagues({ teamId, isHead, isCoach = false, playerId = null }) {
   const nav = useNavigate()
   const [leagues, setLeagues] = useState(null)
   const [next, setNext] = useState(null)
   const [last, setLast] = useState(null)
+  const [callups, setCallups] = useState([])   // convocatoria del próximo partido
 
   useEffect(() => { load() }, [teamId])
 
@@ -23,7 +24,9 @@ export default function TeamLeagues({ teamId, isHead, isCoach = false }) {
     setLeagues(l || [])
     const today = toLocalDateStr()
     const list = (ms || []).filter(x => x.status !== 'cancelled')
-    setNext(list.find(x => x.status !== 'played' && x.date && x.date >= today) || null)
+    const nx = list.find(x => x.status !== 'played' && x.date && x.date >= today) || null
+    setNext(nx)
+    if (nx) supabase.rpc('match_callup_list', { p_match: nx.id, p_team: teamId }).then(({ data }) => setCallups(data || []))
     setLast([...list].reverse().find(x => x.status === 'played') || null)
   }
 
@@ -61,13 +64,25 @@ export default function TeamLeagues({ teamId, isHead, isCoach = false }) {
 
       {mine.length > 0 && (
         <div className="bg-slate-900 border border-sky-900 rounded-xl p-3 space-y-2">
-          {next && (
-            <button onClick={() => nav(`/liga/${next.league_id}/partido/${next.id}`)} className="w-full text-left">
-              <p className="text-[11px] text-sky-300 uppercase tracking-wide">Próximo partido</p>
-              <p className="font-semibold">🏈 vs {rival(next)}</p>
-              <p className="text-xs text-slate-400">{fmtMatchDate(next)}{next.place && ` · ${next.place}`}</p>
-            </button>
-          )}
+          {next && (() => {
+            const mine = playerId && callups.find(c => c.player_id === playerId)
+            const ok = callups.filter(c => c.status === 'confirmed').length
+            return (
+              <button onClick={() => nav(`/team/${teamId}/partido/${next.id}`)} className="w-full text-left">
+                <p className="text-[11px] text-sky-300 uppercase tracking-wide">Próximo partido</p>
+                <p className="font-semibold">🏈 vs {rival(next)}</p>
+                <p className="text-xs text-slate-400">{fmtMatchDate(next)}{next.place && ` · ${next.place}`}</p>
+                {mine?.status === 'called' && <p className="mt-1.5 text-sm px-2 py-1.5 rounded-lg bg-amber-900/60 text-amber-100 font-semibold">📣 ¡Estás convocado! Tocá para confirmar</p>}
+                {mine?.status === 'confirmed' && <p className="mt-1 text-xs text-emerald-300">✅ Confirmaste que vas</p>}
+                {mine?.status === 'declined' && <p className="mt-1 text-xs text-rose-300">❌ Avisaste que no podés</p>}
+                {isCoach && (
+                  <p className="mt-1 text-xs text-slate-300">
+                    {callups.length ? `📣 ${callups.length} convocados · ✅ ${ok} confirmaron` : '📣 Armá la convocatoria ›'}
+                  </p>
+                )}
+              </button>
+            )
+          })()}
           {res && (
             <button onClick={() => nav(`/liga/${last.league_id}/partido/${last.id}`)} className="w-full text-left text-xs text-slate-400">
               Último: {res.r} {res.a}-{res.b} vs {rival(last)}

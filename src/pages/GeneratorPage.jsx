@@ -9,6 +9,7 @@ import { randomCodename, newSeed } from '../lib/playNames'
 import { aggregateRatings, avgsOnly } from '../lib/skills'
 import PlayViewer from '../components/play/PlayViewer'
 import { toast } from '../lib/ui'
+import { loadPlayStats, conceptStats, pctCls } from '../lib/playStats'
 
 const MODES = [
   { key: 'situation', label: '🎯 Situación' },
@@ -38,16 +39,21 @@ export default function GeneratorPage() {
   const [roster, setRoster] = useState([])
   const [ratings, setRatings] = useState({})
   const [overrides, setOverrides] = useState({})
+  const [teamPlays, setTeamPlays] = useState([])   // para el % de éxito
+  const [stats, setStats] = useState({})
 
   useEffect(() => { if (m.isCoach) loadContext() }, [m.isCoach, teamId])
 
   async function loadContext() {
     const today = toLocalDateStr()
-    const [{ data: plays }, { data: ps }] = await Promise.all([
-      supabase.from('plays').select('name').eq('team_id', teamId),
+    const [{ data: plays }, { data: ps }, st] = await Promise.all([
+      supabase.from('plays').select('id, name, tags, side').eq('team_id', teamId),
       supabase.from('players').select('id, name, number, injured_until').eq('team_id', teamId).eq('active', true),
+      loadPlayStats(teamId),
     ])
     setUsedNames((plays || []).map(p => p.name))
+    setTeamPlays(plays || [])
+    setStats(st)
     const healthy = (ps || []).filter(p => !(p.injured_until && p.injured_until >= today))
     setRoster(healthy)
     const ids = healthy.map(p => p.id)
@@ -63,8 +69,14 @@ export default function GeneratorPage() {
     setOverrides(ovMap)
   }
 
+  const byConcept = conceptStats(teamPlays, stats)
+  const best = teamPlays
+    .filter(p => p.side === 'offense' && stats[p.id]?.tries >= 3)
+    .sort((a, b) => stats[b.id].pct - stats[a.id].pct || stats[b.id].tries - stats[a.id].tries)
+    .slice(0, 3)
+
   function generate() {
-    const opts = generatePlays({ formation, mode, situation, defense, showDefense, seed: newSeed(), usedNames }, 3)
+    const opts = generatePlays({ formation, mode, situation, defense, showDefense, seed: newSeed(), usedNames, conceptWeights: byConcept }, 3)
     setOptions(opts)
     setNames(Object.fromEntries(opts.map(o => [o.key, o.descriptive])))
     setSaved({})
@@ -166,6 +178,19 @@ export default function GeneratorPage() {
         </button>
       </div>
 
+      {best.length > 0 && (
+        <div className="bg-slate-900 border border-emerald-900 rounded-xl p-3">
+          <p className="text-sm font-semibold">🔥 Las que mejor te funcionan</p>
+          <p className="text-[11px] text-slate-500 mb-1.5">Según lo que marcaste en el llamador. Houdini prioriza estos conceptos.</p>
+          {best.map(p => (
+            <button key={p.id} onClick={() => nav(`/team/${teamId}/plays/${p.id}`)} className="w-full flex items-center justify-between text-sm py-1 hover:text-emerald-300">
+              <span className="truncate">{p.name}</span>
+              <span className={`text-[11px] px-1.5 py-0.5 rounded ${pctCls(stats[p.id].pct)}`}>{stats[p.id].pct}% · {stats[p.id].tries}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ---------- RESULTADOS ---------- */}
       <div className="grid sm:grid-cols-3 gap-3">
         {options.map(o => {
@@ -175,7 +200,14 @@ export default function GeneratorPage() {
             <div key={o.key} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col">
               <PlayViewer diagram={o.diagram} maxScale={1.4} className="rounded-none border-0" animatable compactControls />
               <div className="p-3 space-y-2 flex-1 flex flex-col">
-                <span className="self-start text-[10px] px-2 py-0.5 rounded-full bg-emerald-900 text-emerald-300">{o.conceptName}</span>
+                <div className="flex flex-wrap gap-1">
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-900 text-emerald-300">{o.conceptName}</span>
+                  {byConcept[o.conceptKey]?.tries >= 3 && (
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full ${pctCls(byConcept[o.conceptKey].pct)}`} title="Cuánto te salen las jugadas de este concepto">
+                      📈 {byConcept[o.conceptKey].pct}% en tus jugadas ({byConcept[o.conceptKey].tries})
+                    </span>
+                  )}
+                </div>
 
                 {/* Nombre: descriptivo, en clave o el que quieras */}
                 <input

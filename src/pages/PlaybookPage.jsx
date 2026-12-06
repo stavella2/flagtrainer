@@ -7,6 +7,7 @@ import { buildFormation, buildDefense } from '../components/play/presets'
 import { emptyDiagram } from '../components/play/field'
 import { toast, confirmDialog, promptDialog } from '../lib/ui'
 import PlayCaller from '../components/PlayCaller'
+import { loadPlayStats, pctCls } from '../lib/playStats'
 
 const SIDES = { offense: '⚔️ Ofensiva', defense: '🛡️ Defensa' }
 
@@ -19,7 +20,7 @@ function starterDiagram(side) {
 }
 
 // Tarjeta de jugada con miniatura (fuera del componente para no re-montarse en cada tecla)
-function PlayCard({ p, isCoach, onOpen, children }) {
+function PlayCard({ p, isCoach, onOpen, children, stat }) {
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden hover:border-emerald-600 transition">
       <div className="cursor-pointer" onClick={onOpen}>
@@ -30,6 +31,7 @@ function PlayCard({ p, isCoach, onOpen, children }) {
             {p.formation && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">{p.formation}</span>}
             {p.tags.map(t => <span key={t} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">#{t}</span>)}
             {isCoach && p.shared && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-900 text-sky-200">👀 jugadores</span>}
+            {stat && <span className={`text-[10px] px-1.5 py-0.5 rounded ${pctCls(stat.pct)}`} title={`Salió ${stat.ok} de ${stat.tries} veces`}>📈 {stat.pct}% · {stat.tries}</span>}
           </div>
         </div>
       </div>
@@ -51,7 +53,8 @@ export default function PlaybookPage() {
   const [links, setLinks] = useState([])          // playbook_plays
   const [openPlaybook, setOpenPlaybook] = useState(null)
   const [search, setSearch] = useState('')
-  const [caller, setCaller] = useState(null)       // id del playbook abierto en el llamador
+  const [caller, setCaller] = useState(null)
+  const [stats, setStats] = useState({})          // % de éxito por jugada       // id del playbook abierto en el llamador
   const [loading, setLoading] = useState(true)
 
   useEffect(() => { if (m.isMember) load() }, [m.isMember, teamId])
@@ -67,6 +70,7 @@ export default function PlaybookPage() {
       ? await supabase.from('playbook_plays').select('*').in('playbook_id', ids).order('order_index')
       : { data: [] }
     setTeam(t); setPlays(p || []); setPlaybooks(pb || []); setLinks(l || [])
+    loadPlayStats(teamId).then(setStats)
     setLoading(false)
   }
 
@@ -140,7 +144,7 @@ export default function PlaybookPage() {
 
   return (
     <div className="max-w-3xl mx-auto p-5 space-y-4">
-      {caller && <PlayCaller teamId={teamId} initialSource={caller} onClose={() => setCaller(null)} />}
+      {caller && <PlayCaller teamId={teamId} initialSource={caller} canLog={m.isCoach} onClose={() => { setCaller(null); loadPlayStats(teamId).then(setStats) }} />}
       <button onClick={() => nav(backTo)} className="text-sm text-slate-400 hover:text-slate-200">← Volver</button>
       <div>
         <p className="text-xs text-slate-500 uppercase tracking-wide">{team?.name}</p>
@@ -208,7 +212,7 @@ export default function PlaybookPage() {
           )}
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {filtered.map(p => <PlayCard key={p.id} p={p} isCoach={m.isCoach} onOpen={() => nav(`/team/${teamId}/plays/${p.id}`)} />)}
+            {filtered.map(p => <PlayCard key={p.id} p={p} stat={stats[p.id]} isCoach={m.isCoach} onOpen={() => nav(`/team/${teamId}/plays/${p.id}`)} />)}
           </div>
         </>
       )}
@@ -284,7 +288,7 @@ export default function PlaybookPage() {
                 {inBook.length === 0 && <p className="text-sm text-slate-500 text-center py-4">Este playbook todavía no tiene jugadas.</p>}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {inBook.map((p, i) => (
-                    <PlayCard key={p.id} p={p} isCoach={m.isCoach} onOpen={() => nav(`/team/${teamId}/plays/${p.id}`)}>
+                    <PlayCard key={p.id} p={p} stat={stats[p.id]} isCoach={m.isCoach} onOpen={() => nav(`/team/${teamId}/plays/${p.id}`)}>
                       {editable && (
                         <div className="flex border-t border-slate-800">
                           <button onClick={() => movePlay(pb.id, p.id, -1)} disabled={i === 0} className="flex-1 py-1.5 text-xs hover:bg-slate-800 disabled:opacity-30">←</button>

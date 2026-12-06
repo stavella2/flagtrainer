@@ -246,8 +246,14 @@ export function generatePlays(opts, count = 3) {
   let conceptKeys = []
   if (opts.mode === 'situation') conceptKeys = SITUATIONS.find(s => s.key === opts.situation)?.concepts || []
   if (opts.mode === 'defense') conceptKeys = VS_DEFENSE[opts.defense]?.concepts || []
-  // Mezclamos para que cada "Generar" traiga un orden distinto
-  conceptKeys = [...conceptKeys].sort(() => random() - 0.5)
+  // Mezclamos para que cada "Generar" traiga un orden distinto.
+  // Si sabemos qué conceptos le funcionan al equipo (conceptWeights), van primero
+  // (con un poco de azar para que no salga siempre lo mismo).
+  const w = opts.conceptWeights || {}
+  conceptKeys = conceptKeys
+    .map(k => ({ k, score: (w[k]?.score ?? 0.5) + random() * 0.2 }))
+    .sort((a, b) => b.score - a.score)
+    .map(x => x.k)
 
   const usedNames = [...(opts.usedNames || [])]
   const results = []
