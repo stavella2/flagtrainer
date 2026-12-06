@@ -6,6 +6,7 @@ import { useMembership } from '../lib/membership'
 import TrainingBlocks from '../components/TrainingBlocks'
 import CommsButtons from '../components/CommsButtons'
 import MyProfileCard from '../components/MyProfileCard'
+import PlayerEvolution from '../components/PlayerEvolution'
 import PushPrompt from '../components/PushPrompt'
 
 const RSVP_LABEL = { yes: 'SÍ', no: 'NO', maybe: 'TAL VEZ' }
@@ -156,6 +157,7 @@ export default function PlayerHome() {
       </div>
 
       <MyProfileCard teamId={teamId} />
+      {playerId && <PlayerEvolution playerId={playerId} title="📈 Mi evolución" defaultOpen={false} />}
 
       {membership.isCoach && (
         <button onClick={() => nav(`/coach/team/${teamId}`)} className="w-full text-xs py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200">

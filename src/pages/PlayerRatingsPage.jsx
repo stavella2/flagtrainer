@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useMembership } from '../lib/membership'
 import { SKILL_GROUPS, POSITIONS, aggregateRatings, avgsOnly, positionScore } from '../lib/skills'
 import ScoreBar from '../components/ScoreBar'
+import PlayerEvolution from '../components/PlayerEvolution'
 import { toast } from '../lib/ui'
 
 const OVERRIDE_VALUES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
@@ -93,6 +94,8 @@ export default function PlayerRatingsPage() {
         <h1 className="text-2xl font-bold">{player.number != null && <span className="text-slate-500">#{player.number} </span>}{player.name}</h1>
         <p className="text-xs text-slate-500">Tus notas de 1 a 5. Tocá de nuevo la misma nota para borrarla. "Prom" es el promedio de todos los coaches.</p>
       </div>
+
+      <PlayerEvolution key={playerId} playerId={playerId} defaultOpen={false} title="📈 Evolución mes a mes" />
 
       {SKILL_GROUPS.map(g => (
         <section key={g.key} className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
