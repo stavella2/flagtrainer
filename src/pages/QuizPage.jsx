@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useNavigate, Navigate } from 'react-router-dom'
+import { useParams, useNavigate, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useMembership } from '../lib/membership'
 import PlayViewer from '../components/play/PlayViewer'
@@ -27,6 +27,10 @@ export default function QuizPage() {
   const [answers, setAnswers] = useState([])    // [{qid, playId, kind, ok, choice, ms, pts}]
   const [ranking, setRanking] = useState([])
   const [stats, setStats] = useState([])
+  const [search, setSearch] = useSearchParams()
+  const mode = search.get('modo') === 'reglamento' ? 'rules' : 'playbook'   // playbook | rules
+  const setMode = (md) => { setSearch(md === 'rules' ? { modo: 'reglamento' } : {}, { replace: true }); setPhase('setup') }
+  const [bank, setBank] = useState([])           // preguntas del reglamento
   const startedAt = useRef(0)
 
   useEffect(() => { if (m.isMember) load() }, [m.isMember, teamId])
@@ -50,19 +54,38 @@ export default function QuizPage() {
         .map(x => byId[x.play_id]).filter(Boolean),
     })).filter(b => b.order.length >= 2))
     setLoading(false)
-    loadRanking()
   }
 
+  useEffect(() => { if (m.isMember) loadRanking() }, [m.isMember, teamId, mode])
+  useEffect(() => {
+    if (mode === 'rules' && !bank.length) {
+      supabase.from('rules_questions').select('*').eq('active', true).then(({ data }) => setBank(data || []))
+    }
+  }, [mode])
+
   async function loadRanking() {
-    const { data, error } = await supabase.rpc('quiz_ranking', { p_team: teamId })
+    const { data, error } = await supabase.rpc('quiz_ranking', { p_team: teamId, p_mode: mode })
     if (!error) setRanking(data || [])
-    if (m.isCoach) {
+    if (m.isCoach && mode === 'playbook') {
       const { data: s } = await supabase.rpc('quiz_play_stats', { p_team: teamId })
       setStats(s || [])
     }
   }
 
   function start() {
+    if (mode === 'rules') {
+      if (bank.length < 3) return toast('Todavía no hay preguntas del reglamento cargadas.')
+      const shuffle = (a) => [...a].sort(() => Math.random() - 0.5)
+      const qs = shuffle(bank).slice(0, count).map((r, i) => ({
+        id: `r${i}`, kind: 'rule', questionId: r.id, prompt: r.question,
+        options: shuffle(r.options.map((label, k) => ({ key: String(k), label }))),
+        answer: String(r.answer), explanation: r.explanation, ruleRef: r.rule_ref,
+      }))
+      setQuestions(qs); setIdx(0); setAnswers([])
+      startedAt.current = Date.now()
+      setPhase('play')
+      return
+    }
     const book = books.find(b => b.id === source)
     const pool = book ? book.order : source === 'offense' || source === 'defense' ? plays.filter(p => p.side === source) : plays
     const qs = buildQuiz(pool, { count, order: book?.order || null })
@@ -77,9 +100,11 @@ export default function QuizPage() {
     const correct = all.filter(a => a.ok).length
     const points = all.reduce((s, a) => s + a.pts, 0)
     const { error } = await supabase.from('quiz_attempts').insert({
-      team_id: teamId, points, correct, total: all.length,
+      team_id: teamId, points, correct, total: all.length, mode,
       duration_ms: Date.now() - startedAt.current,
-      answers: all.map(a => ({ play_id: a.playId, kind: a.kind, ok: a.ok })),
+      answers: all.map(a => a.kind === 'rule'
+        ? { question_id: a.questionId, kind: 'rule', ok: a.ok }
+        : { play_id: a.playId, kind: a.kind, ok: a.ok }),
     })
     if (error) toast('⚠️ No se pudo guardar el resultado: ' + error.message)
     loadRanking()
@@ -116,14 +141,38 @@ export default function QuizPage() {
       <button onClick={() => nav(`/team/${teamId}/playbook`)} className="text-sm text-slate-400 hover:text-slate-200">← Playbook</button>
       <div>
         <p className="text-xs text-slate-500 uppercase tracking-wide">{team?.name}</p>
-        <h1 className="text-2xl font-bold">🧠 Quiz del playbook</h1>
+        <h1 className="text-2xl font-bold">🧠 Quiz</h1>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 bg-slate-900 border border-slate-800 rounded-xl p-1">
+        {[['playbook', '📘 Playbook'], ['rules', '📜 Reglamento IFAF']].map(([k, label]) => (
+          <button key={k} onClick={() => setMode(k)} className={`py-2 rounded-lg text-sm font-semibold ${mode === k ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>{label}</button>
+        ))}
       </div>
 
       {/* ------------------------------ RESULTADO ------------------------------ */}
       {phase === 'done' && <Result answers={answers} questions={questions} plays={plays} teamId={teamId} nav={nav} myPos={myPos} onAgain={start} />}
 
+      {phase === 'setup' && mode === 'rules' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <p className="text-sm text-slate-300">Preguntas sobre el reglamento IFAF de flag 5 vs 5: cancha, tiempos, puntos, rush, penales. Después de cada respuesta ves la explicación y la regla.</p>
+          <div>
+            <p className="text-xs text-slate-400 mb-1">Preguntas</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[5, 10, 15].map(n => (
+                <button key={n} onClick={() => setCount(n)} className={`py-2 rounded-lg text-sm font-medium ${count === n ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{n}</button>
+              ))}
+            </div>
+          </div>
+          <button onClick={start} disabled={!bank.length} className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 font-bold text-lg disabled:opacity-50">
+            {bank.length ? '¡Jugar! ▶' : 'Cargando preguntas…'}
+          </button>
+          <p className="text-[11px] text-slate-500">Basado en las reglas internacionales de flag de IFAF. Si tu liga usa adaptaciones locales, pueden cambiar algunos detalles.</p>
+        </div>
+      )}
+
       {/* ------------------------------ ARMADO ------------------------------ */}
-      {phase === 'setup' && (
+      {phase === 'setup' && mode === 'playbook' && (
         drawn.length < 2 ? (
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 text-center text-slate-400 text-sm">
             {m.isCoach
@@ -160,7 +209,7 @@ export default function QuizPage() {
       {/* ------------------------------ RANKING ------------------------------ */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
         <div className="flex items-baseline justify-between mb-2">
-          <h2 className="font-semibold">🏆 Ranking de {monthName()}</h2>
+          <h2 className="font-semibold">🏆 Ranking de {monthName()}{mode === 'rules' && ' · reglamento'}</h2>
           {myBest && <span className="text-xs text-slate-400 whitespace-nowrap">Tu mejor: <b className="text-emerald-300">{myBest.points}</b> pts</span>}
         </div>
         {ranking.length === 0 ? (
@@ -181,7 +230,7 @@ export default function QuizPage() {
       </div>
 
       {/* ------------------------------ PARA COACHES ------------------------------ */}
-      {m.isCoach && <CoachStats stats={stats} plays={plays} teamId={teamId} nav={nav} />}
+      {m.isCoach && mode === 'playbook' && <CoachStats stats={stats} plays={plays} teamId={teamId} nav={nav} />}
     </div>
   )
 }
@@ -215,7 +264,7 @@ function QuestionView({ q, index, total, points, onAnswer, onNext, onQuit }) {
     setChoice(key)
     setGained(scoreAnswer(ok, ms))
     navigator.vibrate?.(ok ? 30 : [40, 60, 40])
-    onAnswer({ qid: q.id, playId: q.playId, kind: q.kind, ok, choice: key, ms, pts: scoreAnswer(ok, ms) })
+    onAnswer({ qid: q.id, playId: q.playId, questionId: q.questionId, kind: q.kind, ok, choice: key, ms, pts: scoreAnswer(ok, ms) })
   }
 
   const left = Math.max(0, QUESTION_SECONDS - elapsed / 1000)
@@ -276,6 +325,7 @@ function QuestionView({ q, index, total, points, onAnswer, onNext, onQuit }) {
           <span className="flex-1 text-sm">
             {ok ? <>¡Bien! <b className="text-emerald-300">+{gained}</b></> : choice === '__timeout' ? 'Se terminó el tiempo.' : 'No era esa.'}
             {q.reveal && <span className="block text-xs text-slate-300">Arriba ves la jugada completa.</span>}
+            {q.explanation && <span className="block text-xs text-slate-200 mt-1">{q.explanation}{q.ruleRef && <span className="text-slate-400"> · {q.ruleRef}</span>}</span>}
           </span>
           <button onClick={onNext} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-900 font-semibold text-sm">
             {index + 1 < total ? 'Siguiente →' : 'Ver resultado'}
@@ -293,10 +343,12 @@ function Result({ answers, questions, plays, teamId, nav, myPos, onAgain }) {
   const correct = answers.filter(a => a.ok).length
   const points = answers.reduce((s, a) => s + a.pts, 0)
   const pct = answers.length ? correct / answers.length : 0
-  const msg = pct === 1 ? '¡Perfecto! Te sabés el playbook de memoria 🔥'
+  const rules = questions[0]?.kind === 'rule'
+  const msg = pct === 1 ? (rules ? '¡Perfecto! Podrías ser árbitro 🦓' : '¡Perfecto! Te sabés el playbook de memoria 🔥')
     : pct >= 0.8 ? '¡Muy bien! Casi perfecto.'
-    : pct >= 0.5 ? 'Bien, pero hay jugadas para repasar.'
-    : 'A repasar el playbook 💪'
+    : pct >= 0.5 ? (rules ? 'Bien, pero hay reglas para repasar.' : 'Bien, pero hay jugadas para repasar.')
+    : (rules ? 'A repasar el reglamento 💪' : 'A repasar el playbook 💪')
+  const missedRules = rules ? answers.filter(a => !a.ok).map(a => questions.find(q => q.id === a.qid)).filter(Boolean) : []
   const missed = [...new Set(answers.filter(a => !a.ok).map(a => a.playId))]
     .map(id => plays.find(p => p.id === id)).filter(Boolean)
 
@@ -313,6 +365,17 @@ function Result({ answers, questions, plays, teamId, nav, myPos, onAgain }) {
             <button key={p.id} onClick={() => nav(`/team/${teamId}/plays/${p.id}`)} className="w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-800 flex justify-between">
               <span>{p.side === 'offense' ? '⚔️' : '🛡️'} {p.name}</span><span className="text-slate-500">ver ›</span>
             </button>
+          ))}
+        </div>
+      )}
+      {missedRules.length > 0 && (
+        <div className="text-left bg-slate-950/50 rounded-lg p-3 space-y-2">
+          <p className="text-xs text-slate-400">Para repasar:</p>
+          {missedRules.map(q => (
+            <div key={q.id} className="text-sm">
+              <p className="text-slate-200">{q.prompt}</p>
+              <p className="text-emerald-300 text-xs">✓ {q.options.find(o => o.key === q.answer)?.label}{q.ruleRef && <span className="text-slate-500"> · {q.ruleRef}</span>}</p>
+            </div>
           ))}
         </div>
       )}

@@ -1,5 +1,6 @@
-import { lazy as reactLazy, Suspense } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { lazy as reactLazy, Suspense, useEffect } from 'react'
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
+import { supabase, openedFromRecoveryLink, recoveryLinkError } from './lib/supabase'
 import CoachLogin from './pages/CoachLogin'
 import CoachDashboard from './pages/CoachDashboard'
 import RequireAuth from './components/RequireAuth'
@@ -45,12 +46,26 @@ const MatchPage = lazy(() => import('./pages/MatchPage'))
 const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 const MyDocsPage = lazy(() => import('./pages/MyDocsPage'))
 const CallupPage = lazy(() => import('./pages/CallupPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 
 function Loading() {
   return <div className="p-6 text-slate-400">Cargando…</div>
 }
 
 export default function App() {
+  const nav = useNavigate()
+  const loc = useLocation()
+
+  // Link de "recuperar contraseña": siempre a la pantalla de contraseña nueva
+  // (aunque Supabase lo haya mandado a la página principal)
+  useEffect(() => {
+    if ((openedFromRecoveryLink || recoveryLinkError) && loc.pathname !== '/reset') nav('/reset', { replace: true })
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY' && window.location.pathname !== '/reset') nav('/reset', { replace: true })
+    })
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
   return (
     <>
       <UIHost />
@@ -59,6 +74,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<CoachLogin />} />
           <Route path="/join/:code" element={<JoinPage />} />
+          <Route path="/reset" element={<ResetPasswordPage />} />
           {/* Link viejo con PIN: ya no funciona, muestra un aviso */}
           <Route path="/t/:token" element={<PlayerView />} />
 

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { supabase, openedFromRecoveryLink } from '../lib/supabase'
 import AuthForm from '../components/AuthForm'
 
 // Ingreso general (coaches y jugadores). Si ya hay sesión, va directo a "Mis equipos".
@@ -8,6 +8,7 @@ export default function CoachLogin() {
   const nav = useNavigate()
 
   useEffect(() => {
+    if (openedFromRecoveryLink) return   // viene del mail de contraseña: lo maneja /reset
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) nav('/coach', { replace: true })
     })
