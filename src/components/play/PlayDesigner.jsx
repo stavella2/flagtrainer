@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import PlayCanvas from './PlayCanvas'
 import { useAnimation } from './useAnimation'
 import AnimControls from './AnimControls'
@@ -8,6 +8,7 @@ import {
   buildFormation, buildDefense, buildRoutePoints, mirrorDiagram,
 } from './presets'
 import { toast, confirmDialog } from '../../lib/ui'
+import { BALL_KINDS, ballChain, checkBallRules } from './animation'
 
 const MAX_PER_TEAM = 5
 const ROUTE_TYPES = [
@@ -27,7 +28,8 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
     return { ...emptyDiagram(), ...d }
   })
   const [selectedId, setSelectedId] = useState(null)
-  const [mode, setMode] = useState('move')            // 'move' | 'route' | 'man'
+  const [mode, setMode] = useState('move')            // 'move' | 'route' | 'man' | 'snap' | 'ball'
+  const [ballKind, setBallKind] = useState('pass')
   const [draft, setDraft] = useState(null)            // { playerId, points, type, curved }
   const [routeType, setRouteType] = useState('route')
   const [curved, setCurved] = useState(false)
@@ -42,6 +44,11 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   const selectedZone = diagram.zones.find(z => z.id === selectedId)
   const countO = diagram.players.filter(p => p.team === 'O').length
   const countD = diagram.players.filter(p => p.team === 'D').length
+  const { first: snapTaker, chain: ballEvents, holder: ballHolder } = ballChain(diagram)
+  const ballWarnings = useMemo(() => {
+    try { return checkBallRules(diagram, anim) } catch { return [] }
+  }, [diagram, anim])
+  const labelOf = (id) => diagram.players.find(p => p.id === id)?.label || '?'
 
   // ------------------- Presets -------------------
   function applyFormation(key) {
@@ -53,6 +60,7 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
       players: [...diagram.players.filter(p => p.team === 'D'), ...offense],
       // Las rutas de la ofensiva vieja y las marcas al hombre sobre ella se descartan
       routes: diagram.routes.filter(r => keepIds.has(r.playerId) && r.type !== 'man'),
+      ball: undefined,
     })
     setSelectedId(null)
   }
@@ -88,11 +96,27 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
       setDraft({ ...draft, points: [...draft.points, clampX(pos.x) - owner.x, clampY(pos.y) - owner.y] })
       return
     }
-    if (mode === 'man') { setMode('move'); return }
+    if (mode === 'man' || mode === 'snap' || mode === 'ball') { setMode('move'); return }
     setSelectedId(null)
   }
 
   function handlePlayerTap(p) {
+    if (mode === 'snap') {
+      if (p.team === 'O') commit({ ...diagram, ball: { snapTo: p.id, events: [] } })
+      else toast('El snap lo recibe un jugador ofensivo (🔵).')
+      setMode('move')
+      return
+    }
+    if (mode === 'ball') {
+      if (p.team !== 'O') toast('La pelota tiene que ir a un compañero (🔵).')
+      else if (p.id === ballHolder) toast('Elegí a otro jugador.')
+      else {
+        const events = [...ballEvents, { id: uid('b'), kind: ballKind, from: ballHolder, to: p.id }]
+        commit({ ...diagram, ball: { snapTo: diagram.ball?.snapTo || null, events } })
+      }
+      setMode('move')
+      return
+    }
     if (mode === 'man' && selectedPlayer) {
       if (p.team === 'O') {
         const routes = diagram.routes.filter(r => !(r.playerId === selectedPlayer.id && r.type === 'man'))
@@ -171,6 +195,10 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
         players: diagram.players.filter(p => p.id !== selectedId),
         routes: diagram.routes.filter(r => r.playerId !== selectedId && r.target !== selectedId),
         zones: diagram.zones.filter(z => z.playerId !== selectedId),
+        ball: diagram.ball && {
+          snapTo: diagram.ball.snapTo === selectedId ? null : diagram.ball.snapTo,
+          events: (diagram.ball.events || []).filter(e => e.from !== selectedId && e.to !== selectedId),
+        },
       })
     } else if (selectedZone) {
       commit({ ...diagram, zones: diagram.zones.filter(z => z.id !== selectedId) })
@@ -181,6 +209,27 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   function renameSelected(label) {
     commit({ ...diagram, players: diagram.players.map(p => p.id === selectedId ? { ...p, label: label.slice(0, 3).toUpperCase() } : p) })
   }
+
+  // ------------------- Pelota -------------------
+  function undoBall() {
+    if (ballEvents.length) commit({ ...diagram, ball: { snapTo: diagram.ball?.snapTo || null, events: ballEvents.slice(0, -1) } })
+    else if (diagram.ball?.snapTo) commit({ ...diagram, ball: undefined })
+  }
+
+  const ballSummary = snapTaker ? (
+    <div className="flex flex-wrap items-center gap-1 text-[11px]">
+      <span className="text-slate-400">🏈</span>
+      <span className="px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-200">Snap → {snapTaker.label}</span>
+      {ballEvents.map(e => {
+        const k = BALL_KINDS.find(x => x.value === e.kind)
+        return <span key={e.id} className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-200">{k?.icon} {k?.label} → {labelOf(e.to)}</span>
+      })}
+      <span className="ml-auto flex gap-1">
+        <button type="button" onClick={() => { setSelectedId(null); setMode('snap') }} className={btn}>Cambiar snap</button>
+        {(ballEvents.length > 0 || diagram.ball?.snapTo) && <button type="button" onClick={undoBall} className={btn}>↶ Pelota</button>}
+      </span>
+    </div>
+  ) : null
 
   // ------------------- Generales -------------------
   function mirror() { commit(mirrorDiagram(diagram)) }
@@ -279,6 +328,21 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
           <p className="text-xs text-slate-300">Tocá al jugador ofensivo que va a marcar (o la cancha para cancelar).</p>
         )}
 
+        {mode === 'snap' && (
+          <p className="text-xs text-amber-200">🏈 Tocá al jugador que recibe el snap (o la cancha para cancelar).</p>
+        )}
+
+        {mode === 'ball' && (
+          <>
+            <p className="text-xs text-amber-200">🏈 {labelOf(ballHolder)} le da la pelota a… tocá al compañero (o la cancha para cancelar).</p>
+            <div className="flex flex-wrap gap-1">
+              {BALL_KINDS.map(k => (
+                <button key={k.value} type="button" onClick={() => setBallKind(k.value)} className={ballKind === k.value ? btnActive : btn}>{k.icon} {k.label}</button>
+              ))}
+            </div>
+          </>
+        )}
+
         {mode === 'move' && selectedPlayer && (
           <>
             <div className="flex items-center gap-2">
@@ -303,6 +367,17 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
             </div>
             {selectedPlayer.team === 'O' && (
               <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-700">
+                {snapTaker?.id !== selectedPlayer.id && (
+                  <button type="button" onClick={() => commit({ ...diagram, ball: { snapTo: selectedPlayer.id, events: [] } })} className="px-2.5 py-1.5 text-xs rounded bg-amber-800 hover:bg-amber-700 text-amber-50">🏈 Recibe el snap</button>
+                )}
+                {ballHolder === selectedPlayer.id && (
+                  <button type="button" onClick={() => setMode('ball')} className="px-2.5 py-1.5 text-xs rounded bg-amber-800 hover:bg-amber-700 text-amber-50">🏈 Pasar a…</button>
+                )}
+                {ballHolder === selectedPlayer.id && <span className="text-[10px] text-slate-500 self-center">Tiene la pelota al final de la jugada</span>}
+              </div>
+            )}
+            {selectedPlayer.team === 'O' && (
+              <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-700">
                 <span className="text-[10px] text-slate-500 w-full">Rutas rápidas (se espejan solas según el lado):</span>
                 {ROUTES.map(r => (
                   <button key={r.key} type="button" onClick={() => applyRoutePreset(r.key)} className="px-2 py-1 text-[11px] rounded bg-slate-900 hover:bg-slate-700 text-amber-300 border border-slate-700">{r.name}</button>
@@ -322,11 +397,21 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
         )}
 
         {mode === 'move' && !selectedPlayer && !selectedZone && (
-          <p className="text-xs text-slate-500">
-            {diagram.players.length === 0
-              ? 'Empezá eligiendo una formación o una defensa arriba.'
-              : 'Tocá un jugador para darle una ruta, o arrastralo para moverlo.'}
-          </p>
+          <>
+            <p className="text-xs text-slate-500">
+              {diagram.players.length === 0
+                ? 'Empezá eligiendo una formación o una defensa arriba.'
+                : 'Tocá un jugador para darle una ruta o la pelota, o arrastralo para moverlo.'}
+            </p>
+            {ballSummary}
+          </>
+        )}
+
+        {ballWarnings.length > 0 && mode === 'move' && (
+          <div className="rounded bg-amber-950/60 border border-amber-800 p-2 space-y-1">
+            <p className="text-[11px] font-semibold text-amber-300">📜 Ojo con el reglamento IFAF</p>
+            {ballWarnings.map((w, i) => <p key={i} className="text-[11px] text-amber-100">• {w}</p>)}
+          </div>
         )}
       </div>
       )}

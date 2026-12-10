@@ -8,7 +8,9 @@
 //   - Defensor "al hombre": persigue a su receptor.
 //   - Defensor con zona: cae hasta el centro de su zona y se queda.
 //   - Bloqueos: el jugador llega al punto y se queda.
-import { YD, H } from './field'
+//   - Pelota: sale del centro en el snap hacia quien la recibe y después sigue
+//     la cadena de pases / handoffs / pitches (diagram.ball).
+import { YD, H, LOS_Y, CENTER_X } from './field'
 
 const SPEED = 6.5 * YD          // yardas por segundo (en unidades de la cancha)
 const RUSH_SPEED = 7 * YD
@@ -134,5 +136,197 @@ export function buildAnimation(diagram) {
     return pos
   }
 
-  return { duration, snap, at }
+  // 3) Pelota
+  const ball = planBall(diagram, ownPos, snap)
+  const fullDuration = Math.max(duration, ball.end + HOLD_END)
+
+  function atWithBall(t) {
+    const pos = at(t)
+    pos.__ball = ball.at(t, pos)
+    return pos
+  }
+
+  return { duration: fullDuration, snap, at: atWithBall, ball }
+}
+
+// ------------------------------------------------------------------
+// Pelota
+// ------------------------------------------------------------------
+const SNAP_SPEED = 14 * YD
+const PASS_SPEED = 17 * YD
+const PITCH_SPEED = 10 * YD
+export const BALL_KINDS = [
+  { value: 'pass',    label: 'Pase',    icon: '🎯' },
+  { value: 'handoff', label: 'Handoff', icon: '🤝' },
+  { value: 'pitch',   label: 'Pitch',   icon: '↩️' },
+]
+
+// El center: el ofensivo etiquetado "C" o, si no hay, el más cercano a la pelota.
+export function findCenter(players) {
+  const off = players.filter(p => p.team === 'O')
+  const c = off.find(p => p.label === 'C')
+  if (c) return c
+  let best = null, bd = Infinity
+  for (const p of off) {
+    const d = Math.hypot(p.x - CENTER_X, p.y - LOS_Y)
+    if (d < bd) { bd = d; best = p }
+  }
+  return bd <= 2 * YD ? best : null
+}
+
+// Quién recibe el snap: el elegido, o el QB, o el ofensivo más cercano detrás de la pelota.
+export function snapReceiver(diagram) {
+  const players = diagram?.players || []
+  const off = players.filter(p => p.team === 'O')
+  const chosen = diagram?.ball?.snapTo && off.find(p => p.id === diagram.ball.snapTo)
+  if (chosen) return chosen
+  const qb = off.find(p => p.label === 'QB')
+  if (qb) return qb
+  const center = findCenter(players)
+  let best = null, bd = Infinity
+  for (const p of off) {
+    if (p === center || p.y <= LOS_Y) continue
+    const d = Math.hypot(p.x - CENTER_X, p.y - LOS_Y)
+    if (d < bd) { bd = d; best = p }
+  }
+  return best
+}
+
+// Cadena válida de pases: cada uno sale de quien tiene la pelota en ese momento
+export function ballChain(diagram) {
+  const players = diagram?.players || []
+  const ids = new Set(players.filter(p => p.team === 'O').map(p => p.id))
+  const first = snapReceiver(diagram)
+  const chain = []
+  let holder = first?.id
+  for (const e of diagram?.ball?.events || []) {
+    if (!holder || e.from !== holder || !ids.has(e.to) || e.to === holder) break
+    chain.push(e)
+    holder = e.to
+  }
+  return { first, chain, holder }
+}
+
+// Calcula cuándo y por dónde viaja la pelota
+function planBall(diagram, ownPos, snapT) {
+  const players = diagram?.players || []
+  const byId = Object.fromEntries(players.map(p => [p.id, p]))
+  const posAt = (id, t) => ownPos(byId[id], t)
+  const { first, chain } = ballChain(diagram)
+  const start = [CENTER_X, LOS_Y - 2]
+  if (!first) return { flights: [], holds: [], end: 0, at: () => ({ x: start[0], y: start[1] }), first: null }
+
+  // Vuelo hacia un jugador que se mueve: apuntamos adonde va a estar
+  const fly = (from, t0, toId, speed) => {
+    let tc = t0 + 0.15
+    for (let i = 0; i < 6; i++) {
+      const p = posAt(toId, tc)
+      tc = t0 + Math.max(0.12, Math.hypot(p[0] - from[0], p[1] - from[1]) / speed)
+    }
+    return { t0, t1: tc, from, to: posAt(toId, tc) }
+  }
+
+  const flights = []
+  const holds = []                 // { id, t0, t1 } quién la tiene y cuándo
+  let f = fly(start, snapT, first.id, SNAP_SPEED)
+  flights.push({ kind: 'snap', fromId: null, toId: first.id, ...f })
+  let holder = first.id, tHold = f.t1
+
+  for (const e of chain) {
+    let tThrow
+    if (e.kind === 'handoff') {
+      // Cuando los dos jugadores están más cerca
+      let best = tHold + 0.25, bd = Infinity
+      for (let t = tHold + 0.1; t <= tHold + 3; t += 0.05) {
+        const a = posAt(holder, t), b = posAt(e.to, t)
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1])
+        if (d < bd - 0.01) { bd = d; best = t }
+      }
+      tThrow = best
+    } else if (e.kind === 'pitch') {
+      tThrow = tHold + 0.45
+    } else {
+      // Pase: cuando el receptor llega a su último quiebre (con un mínimo de tiempo en mano)
+      const r = (diagram.routes || []).find(x => x.playerId === e.to && x.type === 'route' && x.points?.length >= 4)
+      let tBreak = tHold + 1.4
+      if (r) {
+        const n = r.points.length / 2
+        const rec = byId[e.to]
+        const target = [rec.x + r.points[(n - 2) * 2], rec.y + r.points[(n - 2) * 2 + 1]]
+        for (let t = snapT; t <= snapT + 8; t += 0.05) {
+          const p = posAt(e.to, t)
+          if (Math.hypot(p[0] - target[0], p[1] - target[1]) < 2) { tBreak = t; break }
+        }
+      }
+      tThrow = Math.max(tHold + 0.9, tBreak)
+    }
+    holds.push({ id: holder, t0: tHold, t1: tThrow })
+    const from = posAt(holder, tThrow)
+    const speed = e.kind === 'pass' ? PASS_SPEED : e.kind === 'pitch' ? PITCH_SPEED : 30 * YD
+    f = fly(from, tThrow, e.to, speed)
+    flights.push({ kind: e.kind, fromId: holder, toId: e.to, id: e.id, ...f })
+    holder = e.to
+    tHold = f.t1
+  }
+  holds.push({ id: holder, t0: tHold, t1: Infinity })
+  const end = tHold + 1.2
+
+  function at(t, pos) {
+    if (t < snapT) return { x: start[0], y: start[1] }
+    for (const fl of flights) {
+      if (t >= fl.t0 && t < fl.t1) {
+        const k = (t - fl.t0) / (fl.t1 - fl.t0)
+        return { x: fl.from[0] + (fl.to[0] - fl.from[0]) * k, y: fl.from[1] + (fl.to[1] - fl.from[1]) * k, flying: true }
+      }
+    }
+    const h = holds.find(h => t >= h.t0 && t < h.t1) || holds[holds.length - 1]
+    const p = pos?.[h.id] || { x: posAt(h.id, t)[0], y: posAt(h.id, t)[1] }
+    return { x: p.x + 3, y: p.y - 3 }
+  }
+
+  return { flights, holds, end, at, first }
+}
+
+// Revisa la jugada contra el reglamento IFAF 5v5. Devuelve una lista de avisos.
+export function checkBallRules(diagram, anim) {
+  const out = []
+  const ball = anim?.ball
+  if (!ball?.first) return out
+  const players = diagram.players || []
+  const byId = Object.fromEntries(players.map(p => [p.id, p]))
+  const name = (id) => byId[id]?.label || '?'
+  const center = findCenter(players)
+  let forward = 0
+  let crossed = false   // la pelota ya pasó la línea
+  for (const fl of ball.flights) {
+    if (fl.kind === 'snap') continue
+    const isForward = fl.to[1] < fl.from[1] - 2
+    // Un pitch hacia adelante cuenta como pase hacia adelante
+    if (fl.kind !== 'handoff' && isForward) {
+      forward++
+      if (forward === 2) out.push('Hay más de un pase hacia adelante: el reglamento permite uno solo por jugada.')
+      if (fl.from[1] < LOS_Y - 1 || crossed) out.push(`El ${fl.kind === 'pitch' ? 'pitch (va hacia adelante, cuenta como pase)' : 'pase'} de ${name(fl.fromId)} a ${name(fl.toId)} sale desde más allá de la línea de scrimmage: el pase hacia adelante tiene que salir de atrás de la línea.`)
+    }
+    if (fl.kind === 'handoff' && isForward && (fl.from[1] < LOS_Y - 1 || crossed)) {
+      out.push(`El handoff de ${name(fl.fromId)} a ${name(fl.toId)} es hacia adelante pasando la línea: más allá de la línea solo se permiten pases hacia atrás.`)
+    }
+    if (center && fl.toId === center.id && fl.kind !== 'pass' && isForward) {
+      out.push(`${name(center.id)} es el center: no puede recibir un handoff hacia adelante.`)
+    }
+    if (fl.to[1] < LOS_Y - 1) crossed = true
+  }
+  // Quien recibe el snap no puede cruzar la línea corriendo con la pelota
+  // (salvo que la pelota haya pasado por otro jugador y le vuelva)
+  const firstHold = ball.holds[0]
+  if (firstHold) {
+    const last = Math.min(firstHold.t1, firstHold.t0 + 8)
+    for (let t = firstHold.t0; t <= last; t += 0.1) {
+      const p = anim.at(t)[firstHold.id]
+      if (p && p.y < LOS_Y - 3) {
+        out.push(`${name(firstHold.id)} recibe el snap y cruza la línea con la pelota: el que recibe el snap no puede correrla más allá de la línea (salvo que la pelota le vuelva después de un handoff o pase).`)
+        break
+      }
+    }
+  }
+  return [...new Set(out)]
 }

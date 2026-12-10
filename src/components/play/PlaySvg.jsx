@@ -1,5 +1,6 @@
-import { W, H, YD, LOS_Y } from './field'
+import { W, H, YD, LOS_Y, CENTER_X } from './field'
 import { PLAYER_R } from './presets'
+import { buildAnimation } from './animation'
 
 // Versión SVG de una jugada, pensada para IMPRIMIR (muñequera / PDF):
 // fondo blanco, alto contraste y legible en blanco y negro.
@@ -51,6 +52,8 @@ export default function PlaySvg({ diagram, crop = true, className = '', style })
   const players = d.players || [], routes = d.routes || [], zones = d.zones || []
   const byId = Object.fromEntries(players.map(p => [p.id, p]))
   const box = crop ? contentBox(d) : { x: 0, y: 0, w: W, h: H }
+  let flights = []
+  try { flights = buildAnimation(d).ball?.flights || [] } catch { flights = [] }
 
   const yardLines = []
   for (let yd = -5; yd <= 20; yd += 5) {
@@ -107,6 +110,29 @@ export default function PlaySvg({ diagram, crop = true, className = '', style })
             strokeWidth={r.type === 'motion' ? 1.4 : 2} strokeLinejoin="round" strokeLinecap="round"
             strokeDasharray={r.type === 'motion' ? '4 3' : undefined}
             markerEnd={`url(#ft-arrow-${p.team === 'D' ? 'd' : 'o'})`}
+          />
+        )
+      })}
+
+      {flights.map((fl, i) => {
+        if (fl.kind === 'snap') {
+          if (!d.ball?.snapTo) return null
+          return <line key={`b${i}`} x1={CENTER_X} y1={LOS_Y} x2={fl.to[0]} y2={fl.to[1]} stroke={INK} strokeWidth={1.2} strokeDasharray="1.5 3" strokeLinecap="round" />
+        }
+        if (fl.kind === 'handoff') {
+          const mx = (fl.from[0] + fl.to[0]) / 2 + 11, my = (fl.from[1] + fl.to[1]) / 2 - 11
+          return (
+            <g key={`b${i}`}>
+              <line x1={fl.from[0]} y1={fl.from[1]} x2={fl.to[0]} y2={fl.to[1]} stroke={INK} strokeWidth={3} strokeLinecap="round" />
+              <circle cx={mx} cy={my} r={5} fill="#ffffff" stroke={INK} strokeWidth={1} />
+              <text x={mx} y={my + 0.5} textAnchor="middle" dominantBaseline="central" fontSize={6} fontWeight="bold" fontFamily="Arial, sans-serif" fill={INK}>H</text>
+            </g>
+          )
+        }
+        return (
+          <line
+            key={`b${i}`} x1={fl.from[0]} y1={fl.from[1]} x2={fl.to[0]} y2={fl.to[1]}
+            stroke={INK} strokeWidth={1.2} strokeDasharray={fl.kind === 'pitch' ? '2 3' : '6 4'} markerEnd="url(#ft-arrow-o)"
           />
         )
       })}

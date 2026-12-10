@@ -1,10 +1,56 @@
-import { forwardRef } from 'react'
+import { forwardRef, useMemo } from 'react'
 import { Stage, Layer, Rect, Line, Text, Circle, Ellipse, Arrow, Group } from 'react-konva'
 import { W, H, YD, LOS_Y, CENTER_X, RUSH_YARDS, TEAM_COLORS } from './field'
 import { PLAYER_R } from './presets'
+import { buildAnimation } from './animation'
+
+// Líneas de la pelota en el dibujo quieto: snap, pases, handoffs y pitches
+// over=true: solo los carteles "H" de los handoffs, que van encima de los jugadores
+function BallMarks({ diagram, anim, over = false }) {
+  const flights = anim?.ball?.flights || []
+  const explicitSnap = !!diagram?.ball?.snapTo
+  if (over) {
+    return (
+      <Group listening={false}>
+        {flights.filter(fl => fl.kind === 'handoff').map((fl, i) => {
+          const mx = (fl.from[0] + fl.to[0]) / 2 + 11, my = (fl.from[1] + fl.to[1]) / 2 - 11
+          return (
+            <Group key={i}>
+              <Circle x={mx} y={my} radius={5.5} fill="#fb923c" stroke="#111827" strokeWidth={0.8} />
+              <Text text="H" x={mx - 5} y={my - 3.5} width={10} align="center" fontSize={7} fontStyle="bold" fill="#111827" />
+            </Group>
+          )
+        })}
+      </Group>
+    )
+  }
+  return (
+    <Group listening={false}>
+      {flights.map((fl, i) => {
+        if (fl.kind === 'snap') {
+          if (!explicitSnap) return null
+          return <Line key={i} points={[CENTER_X, LOS_Y, fl.to[0], fl.to[1]]} stroke="#fde68a" strokeWidth={1.2} dash={[1.5, 3]} lineCap="round" opacity={0.9} />
+        }
+        const pts = [fl.from[0], fl.from[1], fl.to[0], fl.to[1]]
+        if (fl.kind === 'handoff') {
+          return <Line key={i} points={pts} stroke="#fb923c" strokeWidth={3} lineCap="round" opacity={0.85} />
+        }
+        return (
+          <Group key={i}>
+            <Arrow
+              points={pts} stroke={fl.kind === 'pitch' ? '#fb923c' : '#f8fafc'} fill={fl.kind === 'pitch' ? '#fb923c' : '#f8fafc'}
+              strokeWidth={1.4} dash={fl.kind === 'pitch' ? [2, 3] : [6, 4]} pointerLength={5} pointerWidth={5} lineCap="round" opacity={0.95}
+            />
+            <Ellipse x={fl.to[0]} y={fl.to[1]} radiusX={3} radiusY={2} fill="#a16207" stroke="#fde68a" strokeWidth={0.6} />
+          </Group>
+        )
+      })}
+    </Group>
+  )
+}
 
 // Fondo de cancha: líneas cada 5 yardas, línea de scrimmage y línea del rusher
-function FieldLines() {
+function FieldLines({ hideBall = false }) {
   const lines = []
   for (let yd = -5; yd <= 20; yd += 5) {
     const y = LOS_Y - yd * YD
@@ -22,7 +68,7 @@ function FieldLines() {
       <Line points={[0, LOS_Y, W, LOS_Y]} stroke="#60a5fa" strokeWidth={1.5} />
       <Text text="LOS" x={4} y={LOS_Y - 9} fontSize={7} fill="#60a5fa" />
       {/* balón */}
-      <Ellipse x={CENTER_X} y={LOS_Y - 2} radiusX={3} radiusY={2} fill="#a16207" />
+      {!hideBall && <Ellipse x={CENTER_X} y={LOS_Y - 2} radiusX={3} radiusY={2} fill="#a16207" />}
     </>
   )
 }
@@ -72,6 +118,8 @@ const PlayCanvas = forwardRef(function PlayCanvas({
   const animating = !!positions
   const canDrag = interactive && mode === 'move' && !animating
   const posOf = (p) => positions?.[p.id] || p
+  const anim = useMemo(() => buildAnimation(diagram), [diagram])
+  const ballPos = positions?.__ball
 
   const handleStageTap = (e) => {
     if (!interactive) return
@@ -89,7 +137,7 @@ const PlayCanvas = forwardRef(function PlayCanvas({
       onClick={handleStageTap} onTap={handleStageTap}
     >
       <Layer name="field">
-        <FieldLines />
+        <FieldLines hideBall={!!ballPos} />
       </Layer>
 
       <Layer>
@@ -121,6 +169,9 @@ const PlayCanvas = forwardRef(function PlayCanvas({
             ))}
           </Group>
         ))}
+
+        {/* Pelota: líneas de snap / pases (solo en el dibujo quieto) */}
+        {!animating && <BallMarks diagram={diagram} anim={anim} />}
 
         {/* Jugadores con sus rutas (las rutas se mueven junto con el jugador) */}
         {players.map(p => {
@@ -156,6 +207,17 @@ const PlayCanvas = forwardRef(function PlayCanvas({
             </Group>
           )
         })}
+
+        {!animating && <BallMarks diagram={diagram} anim={anim} over />}
+
+        {/* Pelota en movimiento */}
+        {ballPos && (
+          <Ellipse
+            x={ballPos.x} y={ballPos.y} radiusX={ballPos.flying ? 4 : 3.2} radiusY={ballPos.flying ? 2.6 : 2.2}
+            fill="#a16207" stroke="#fde68a" strokeWidth={0.8} listening={false}
+            shadowColor="#000" shadowBlur={ballPos.flying ? 4 : 0} shadowOpacity={0.6}
+          />
+        )}
       </Layer>
     </Stage>
   )
