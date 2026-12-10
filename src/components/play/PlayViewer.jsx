@@ -1,5 +1,7 @@
 import PlayCanvas from './PlayCanvas'
+import { useMemo, useState } from 'react'
 import { useStageScale } from './field'
+import { hasAltRoutes, withAltRoutes } from './animation'
 import { useAnimation } from './useAnimation'
 import AnimControls from './AnimControls'
 
@@ -23,7 +25,11 @@ export default function PlayViewer({ diagram, maxScale = 2.2, className = '', an
 
 function AnimatedViewer({ diagram, maxScale, className, compactControls }) {
   const { containerRef, scale } = useStageScale(maxScale)
-  const anim = useAnimation(diagram)
+  const [alt, setAlt] = useState(false)
+  const hasAlt = hasAltRoutes(diagram)
+  const animDiagram = useMemo(() => (alt && hasAlt ? withAltRoutes(diagram) : diagram), [diagram, alt, hasAlt])
+  const anim = useAnimation(animDiagram)
+  const pill = 'px-2 py-0.5 text-[11px] rounded-full border'
   return (
     <div className={`w-full rounded-lg overflow-hidden border border-slate-800 bg-[#0b2418] ${className}`}>
       <div ref={containerRef} className="relative w-full flex justify-center">
@@ -39,6 +45,13 @@ function AnimatedViewer({ diagram, maxScale, className, compactControls }) {
         )}
       </div>
       {anim.active && <AnimControls anim={anim} compact={compactControls} />}
+      {hasAlt && (
+        <div className="flex items-center gap-1 px-2 py-1 bg-slate-900/90">
+          <span className="text-[10px] text-slate-500 mr-1">Animar:</span>
+          <button type="button" onClick={() => setAlt(false)} className={`${pill} ${!alt ? 'bg-emerald-700 border-emerald-500 text-white' : 'border-slate-700 text-slate-300'}`}>Principal</button>
+          <button type="button" onClick={() => setAlt(true)} className={`${pill} ${alt ? 'bg-purple-700 border-purple-400 text-white' : 'border-slate-700 text-purple-300'}`}>🟣 Alternativa</button>
+        </div>
+      )}
     </div>
   )
 }

@@ -75,6 +75,18 @@ function FieldLines({ hideBall = false }) {
 
 // Dibuja una ruta según su tipo. points son relativos al jugador.
 export function RouteShape({ route, color, opacity = 1, dashed }) {
+  if (route.type === 'alt') {
+    // Alternativa: otro color, trazo cortado largo
+    const pts0 = route.points
+    if (!pts0 || pts0.length < 4) return null
+    return (
+      <Arrow
+        points={pts0} tension={route.curved ? 0.5 : 0} opacity={opacity * 0.95} listening={false}
+        stroke={TEAM_COLORS.O.alt} fill={TEAM_COLORS.O.alt} strokeWidth={1.8} dash={[7, 3]}
+        pointerLength={5} pointerWidth={5} lineCap="round" lineJoin="round"
+      />
+    )
+  }
   const pts = route.points
   if (!pts || pts.length < 4) return null
   const tension = route.curved ? 0.5 : 0

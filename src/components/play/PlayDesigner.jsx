@@ -8,11 +8,12 @@ import {
   buildFormation, buildDefense, buildRoutePoints, mirrorDiagram,
 } from './presets'
 import { toast, confirmDialog } from '../../lib/ui'
-import { BALL_KINDS, ballChain, checkBallRules } from './animation'
+import { BALL_KINDS, ballChain, checkBallRules, hasAltRoutes, withAltRoutes, buildAnimation } from './animation'
 
 const MAX_PER_TEAM = 5
 const ROUTE_TYPES = [
   { value: 'route',  label: 'Ruta' },
+  { value: 'alt',    label: '🟣 Alternativa' },
   { value: 'motion', label: 'Motion' },
   { value: 'block',  label: 'Bloqueo' },
 ]
@@ -36,7 +37,12 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   const stageRef = useRef(null)
   const { containerRef, scale } = useStageScale()
   const [animMode, setAnimMode] = useState(false)   // viendo la jugada en movimiento
-  const anim = useAnimation(diagram)
+  const [animAlt, setAnimAlt] = useState(false)    // animando las rutas alternativas
+  const [presetAlt, setPresetAlt] = useState(false) // las rutas rápidas van como alternativa
+  const showAlt = animAlt && hasAltRoutes(diagram)
+  const animDiagram = useMemo(() => showAlt ? withAltRoutes(diagram) : diagram, [diagram, showAlt])
+  const anim = useAnimation(animDiagram)
+  const ruleAnim = useMemo(() => buildAnimation(diagram), [diagram])
 
   const commit = (next) => { setDiagram(next); onChange?.(next) }
 
@@ -46,8 +52,8 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   const countD = diagram.players.filter(p => p.team === 'D').length
   const { first: snapTaker, chain: ballEvents, holder: ballHolder } = ballChain(diagram)
   const ballWarnings = useMemo(() => {
-    try { return checkBallRules(diagram, anim) } catch { return [] }
-  }, [diagram, anim])
+    try { return checkBallRules(diagram, ruleAnim) } catch { return [] }
+  }, [diagram, ruleAnim])
   const labelOf = (id) => diagram.players.find(p => p.id === id)?.label || '?'
 
   // ------------------- Presets -------------------
@@ -163,8 +169,9 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   function applyRoutePreset(key) {
     const built = buildRoutePoints(key, selectedPlayer)
     if (!built) return
-    const routes = diagram.routes.filter(r => !(r.playerId === selectedPlayer.id && r.type === 'route'))
-    commit({ ...diagram, routes: [...routes, { id: uid('r'), playerId: selectedPlayer.id, type: 'route', ...built }] })
+    const type = presetAlt ? 'alt' : 'route'
+    const routes = diagram.routes.filter(r => !(r.playerId === selectedPlayer.id && r.type === type))
+    commit({ ...diagram, routes: [...routes, { id: uid('r'), playerId: selectedPlayer.id, type, ...built }] })
   }
 
   function rushToQB() {
@@ -302,6 +309,12 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
       {animMode && (
         <div className="rounded-lg overflow-hidden border border-slate-700">
           <AnimControls anim={anim} />
+          {hasAltRoutes(diagram) && (
+            <div className="flex gap-1 px-2 py-1.5 bg-slate-900 border-t border-slate-800">
+              <button type="button" onClick={() => setAnimAlt(false)} className={!animAlt ? btnActive : btn}>Ruta principal</button>
+              <button type="button" onClick={() => setAnimAlt(true)} className={animAlt ? 'px-2.5 py-1.5 text-xs rounded bg-purple-700 text-white' : btn}>🟣 Alternativa</button>
+            </div>
+          )}
           <p className="text-[11px] text-slate-500 px-2 py-1.5 bg-slate-900">Mirando la jugada: para seguir editando tocá "✕ Animación".</p>
         </div>
       )}
@@ -378,7 +391,12 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
             )}
             {selectedPlayer.team === 'O' && (
               <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-700">
-                <span className="text-[10px] text-slate-500 w-full">Rutas rápidas (se espejan solas según el lado):</span>
+                <div className="flex items-center gap-2 w-full">
+                  <span className="text-[10px] text-slate-500">Rutas rápidas (se espejan solas según el lado):</span>
+                  <button type="button" onClick={() => setPresetAlt(a => !a)} className={`ml-auto px-2 py-0.5 text-[10px] rounded border ${presetAlt ? 'bg-purple-700 border-purple-400 text-white' : 'bg-slate-900 border-slate-700 text-purple-300'}`}>
+                    🟣 {presetAlt ? 'Cargando alternativa' : 'Como alternativa'}
+                  </button>
+                </div>
                 {ROUTES.map(r => (
                   <button key={r.key} type="button" onClick={() => applyRoutePreset(r.key)} className="px-2 py-1 text-[11px] rounded bg-slate-900 hover:bg-slate-700 text-amber-300 border border-slate-700">{r.name}</button>
                 ))}

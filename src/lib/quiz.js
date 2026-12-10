@@ -52,6 +52,14 @@ export function classifyRoute(route, player) {
   // El centro no tiene "afuera": solo reconocemos los cruces cortos
   const isMiddle = Math.abs(player.x - CENTER_X) < 2.5 * YD
 
+  // Dobles movimientos: amaga y después sale profundo
+  if (!route.curved && yd.length >= 4 && ly > 0 && fy >= 9 && Math.abs(lx) <= ly * 0.35) {
+    const segs = []
+    for (let i = 1; i < yd.length - 1; i++) segs.push([yd[i][0] - yd[i - 1][0], yd[i][1] - yd[i - 1][1], yd[i - 1][1]])
+    if (segs.some(([dx, dy]) => dy < -0.5)) return 'Stop & Go'
+    if (segs.some(([dx, dy, y0]) => y0 >= 3 && dx > 1.5 && Math.abs(dy) <= Math.abs(dx) * 0.5)) return 'Out & Up'
+  }
+
   // Vuelve hacia la línea: hitch / curl / comeback
   if (ly < -0.5 && Math.abs(ly) >= Math.abs(lx) * 0.5) {
     if (lx > 0.6) return 'Comeback'
@@ -87,7 +95,7 @@ export function classifyRoute(route, player) {
   return null
 }
 
-const ROUTE_NAMES = ['Go', 'Slant', 'Out', 'In', 'Post', 'Corner', 'Curl', 'Hitch', 'Comeback', 'Flat', 'Drag', 'Wheel', 'Fade']
+const ROUTE_NAMES = ['Go', 'Slant', 'Out', 'In', 'Post', 'Corner', 'Curl', 'Hitch', 'Comeback', 'Flat', 'Drag', 'Wheel', 'Fade', 'Stop & Go', 'Out & Up']
 // Distractores "parecidos" para que no sea tan obvio
 const ROUTE_CONFUSABLE = {
   Go: ['Fade', 'Post', 'Corner'], Fade: ['Go', 'Corner', 'Wheel'], Wheel: ['Go', 'Fade', 'Flat'],
@@ -95,6 +103,7 @@ const ROUTE_CONFUSABLE = {
   Out: ['In', 'Flat', 'Comeback'], In: ['Out', 'Drag', 'Slant'], Curl: ['Hitch', 'Comeback', 'In'],
   Hitch: ['Curl', 'Comeback', 'Out'], Comeback: ['Curl', 'Out', 'Hitch'], Flat: ['Out', 'Drag', 'Wheel'],
   Drag: ['In', 'Slant', 'Flat'],
+  'Stop & Go': ['Hitch', 'Go', 'Out & Up'], 'Out & Up': ['Out', 'Stop & Go', 'Wheel'],
 }
 
 function routeOptions(correct, random) {
@@ -167,7 +176,7 @@ function qRoute(play, all, random) {
   return {
     kind: 'route', playId: play.id,
     prompt: `En «${play.name}», ¿qué ruta corre la ${c.pl.label}?`,
-    diagram: hidePlayer(play.diagram, c.pl.id, ['route']), highlightId: c.pl.id,
+    diagram: hidePlayer(play.diagram, c.pl.id, ['route', 'alt']), highlightId: c.pl.id,
     reveal: play.diagram,
     options: opts.map(n => ({ key: n, label: n })),
     answer: c.name,

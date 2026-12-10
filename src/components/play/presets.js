@@ -39,6 +39,8 @@ export const ROUTES = [
   { key: 'drag',     name: 'Drag',     pts: [[-1, 2], [-12, 3]] },
   { key: 'wheel',    name: 'Wheel',    pts: [[3, 0.5], [5, 3], [5, 13]], curved: true },
   { key: 'fade',     name: 'Fade',     pts: [[1, 4], [3, 13]], curved: true },
+  { key: 'stopgo',   name: 'Stop & Go', pts: [[0, 5], [0, 4], [0, 14]] },
+  { key: 'outup',    name: 'Out & Up',  pts: [[0, 5], [3, 5], [3, 14]] },
 ]
 
 // Signo de "afuera" según la posición del jugador (en el medio: derecha)

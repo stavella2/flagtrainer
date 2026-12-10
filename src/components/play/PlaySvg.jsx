@@ -68,6 +68,9 @@ export default function PlaySvg({ diagram, crop = true, className = '', style })
         <marker id="ft-arrow-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill={INK} />
         </marker>
+        <marker id="ft-arrow-alt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed" />
+        </marker>
         <marker id="ft-arrow-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill={DEF} />
         </marker>
@@ -102,6 +105,14 @@ export default function PlaySvg({ diagram, crop = true, className = '', style })
               <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
               <line x1={b[0] - px} y1={b[1] - py} x2={b[0] + px} y2={b[1] + py} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
             </g>
+          )
+        }
+        if (r.type === 'alt') {
+          return (
+            <path
+              key={r.id} d={path} fill="none" stroke="#7c3aed" strokeWidth={1.6}
+              strokeDasharray="6 3" strokeLinejoin="round" strokeLinecap="round" markerEnd="url(#ft-arrow-alt)"
+            />
           )
         }
         return (

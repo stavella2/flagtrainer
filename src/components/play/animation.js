@@ -149,6 +149,20 @@ export function buildAnimation(diagram) {
   return { duration: fullDuration, snap, at: atWithBall, ball }
 }
 
+// Versión de la jugada con las rutas alternativas en lugar de las principales
+export const hasAltRoutes = (d) => (d?.routes || []).some(r => r.type === 'alt' && r.points?.length >= 4)
+export function withAltRoutes(d) {
+  const routes = d?.routes || []
+  const withAlt = new Set(routes.filter(r => r.type === 'alt' && r.points?.length >= 4).map(r => r.playerId))
+  if (!withAlt.size) return d
+  return {
+    ...d,
+    routes: routes
+      .filter(r => !(withAlt.has(r.playerId) && r.type === 'route'))
+      .map(r => r.type === 'alt' ? { ...r, type: 'route' } : r),
+  }
+}
+
 // ------------------------------------------------------------------
 // Pelota
 // ------------------------------------------------------------------

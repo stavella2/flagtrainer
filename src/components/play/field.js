@@ -13,7 +13,7 @@ export const CENTER_X = W / 2
 export const RUSH_YARDS = 7              // el rusher arranca a 7 yardas
 
 export const TEAM_COLORS = {
-  O: { fill: '#2563eb', stroke: '#93c5fd', route: '#fbbf24' },
+  O: { fill: '#2563eb', stroke: '#93c5fd', route: '#fbbf24', alt: '#c084fc' },
   D: { fill: '#dc2626', stroke: '#fca5a5', route: '#f87171' },
 }
 
