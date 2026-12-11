@@ -4,6 +4,7 @@
 import { CENTER_X, YD, emptyDiagram, uid } from '../components/play/field'
 import { OFFENSE_FORMATIONS, buildFormation, buildDefense, yardsToPoints } from '../components/play/presets'
 import { rng, randomCodename } from './playNames'
+import { buildAnimation, checkBallRules } from '../components/play/animation'
 import { POSITIONS, positionScore } from './skills'
 
 // ---------------------------------------------------------------------
@@ -27,7 +28,40 @@ export const GEN_ROUTES = {
   flat:     { name: 'Flat',     depth: 'short', pts: [[2, 1], [6, 1.5]] },
   drag:     { name: 'Drag',     depth: 'short', pts: [[-1, 2], [-12, 3]] },
   drag_hi:  { name: 'Drag',     depth: 'short', pts: [[-1, 4], [-12, 5]] },
+  // Variantes y rutas nuevas para que Houdini no repita
+  hitch6:   { name: 'Hitch',    depth: 'short', pts: [[0, 6], [-0.5, 5]] },
+  sit:      { name: 'Sit',      depth: 'short', pts: [[-1.5, 5], [-1.5, 4.5]] },
+  arrow:    { name: 'Arrow',    depth: 'short', pts: [[4, 2.5]] },
+  whip:     { name: 'Whip',     depth: 'short', pts: [[-2, 3], [-0.5, 3.5], [3, 3]] },
+  snag:     { name: 'Snag',     depth: 'short', pts: [[0, 3], [-3, 5.5], [-3, 5]] },
+  slant_q:  { name: 'Slant',    depth: 'short', pts: [[0, 1], [-5, 5]] },
+  dig:      { name: 'Dig',      depth: 'mid',   pts: [[0, 10], [-8, 10]] },
+  in_low:   { name: 'In',       depth: 'mid',   pts: [[0, 5], [-6, 5]] },
+  out7:     { name: 'Out',      depth: 'mid',   pts: [[0, 7], [5, 7]] },
+  curl8:    { name: 'Curl',     depth: 'mid',   pts: [[0, 8.5], [-1, 7]] },
+  sail:     { name: 'Sail',     depth: 'deep',  pts: [[0, 6], [4.5, 11]] },
+  post_corner: { name: 'Post-Corner', depth: 'deep', pts: [[0, 6], [-2, 9], [3, 13]] },
+  stop_go:  { name: 'Stop & Go', depth: 'deep', pts: [[0, 5], [0, 4], [0, 14]] },
+  out_up:   { name: 'Out & Up', depth: 'deep',  pts: [[0, 5], [3, 5], [3, 14]] },
+  slant_go: { name: 'Sluggo',   depth: 'deep',  pts: [[0, 2], [-2, 4], [-2, 14]] },
+  go_bend:  { name: 'Go',       depth: 'deep',  pts: [[0.5, 8], [1.5, 14]] },
+  // Corridas (dy negativo = hacia atrás de la línea)
+  jet:      { name: 'Jet sweep', depth: 'run',  pts: [[-2, -3], [-6, -4.5], [-11, -3], [-14, 1], [-14, 12]], curved: true },
+  sweep_w:  { name: 'Sweep',    depth: 'run',   pts: [[-3, -3], [-8, -4.5], [-16, -3], [-19, 1], [-19, 12]], curved: true },
+  toss:     { name: 'Toss',     depth: 'run',   pts: [[1, -3], [4, -7.5], [7, -8], [9.5, -4], [10, 12]], curved: true },
+  rev_in:   { name: 'Reverse',  depth: 'run',   pts: [[-2, -3], [-6, -4.5], [-9, -4]], curved: true },
+  rev_out:  { name: 'Reverse',  depth: 'run',   pts: [[-3, -4], [-9, -5], [-17, -4], [-20, 1], [-20, 12]], curved: true },
+  // Para jugadas con más de un pasador
+  fake_run: { name: 'Amague de corrida', depth: 'run', pts: [[-2, -2.5], [-5.5, -4], [-5.5, -2]], curved: true },
+  fake_hold:{ name: 'Recibe y lanza', depth: 'run', pts: [[-2, -2.5], [-5, -4.5], [-4, -6]], curved: true },
+  step_back:{ name: 'Atrás (pase lateral)', depth: 'run', pts: [[-1, -6]] },
+  trail:    { name: 'Trail',    depth: 'short', pts: [[0, 2], [3, 3.5], [6, 4.5], [8, 4.8]], curved: true },
+  qb_wheel: { name: 'Wheel (QB)', depth: 'deep', pts: [[3, 0], [6, 3], [6, 14]], curved: true },
+  qb_stay:  { name: 'Recibe atrás', depth: 'short', pts: [[0.5, -1]] },
 }
+
+// Elige una variante: la ruta de un plan puede ser una clave o una lista de claves
+const pickRoute = (r, random) => (Array.isArray(r) ? r[Math.floor(random() * r.length)] : r)
 
 // ---------------------------------------------------------------------
 // Conceptos. Cada línea: [roles posibles, ruta]. El orden es el orden de
@@ -37,59 +71,141 @@ export const GEN_ROUTES = {
 export const CONCEPTS = {
   smash: {
     name: 'Smash',
-    plan: [[['S2'], 'corner'], [['S1'], 'hitch'], [['S3', 'C'], 'flat'], [['W1'], 'fade'], [['C'], 'check']],
+    plan: [[['S2'], ['corner', 'corner', 'post_corner']], [['S1'], ['hitch', 'hitch6']], [['S3', 'C'], ['flat', 'arrow']], [['W1'], ['fade', 'slant', 'curl', 'stop_go']], [['C'], ['check', 'sit', 'drag']]],
     why: 'El de afuera corta corto (hitch) y el de adentro sale al córner. El defensor de la esquina queda en conflicto: si baja, el córner queda libre; si se va atrás, el hitch.',
   },
   flood: {
     name: 'Flood',
-    plan: [[['S2'], 'out_deep'], [['S3', 'C'], 'flat'], [['S1'], 'go'], [['W1'], 'post'], [['C'], 'check']],
+    plan: [[['S2'], ['out_deep', 'sail']], [['S3', 'C'], ['flat', 'arrow']], [['S1'], ['go', 'go_bend']], [['W1'], ['post', 'dig', 'curl']], [['C'], ['check', 'sit']]],
     why: 'Tres receptores en tres niveles hacia la misma banda: profundo, medio y corto. Sobrecarga una zona y el QB lee de arriba hacia abajo.',
   },
   mesh: {
     name: 'Mesh',
-    plan: [[['S2', 'S3'], 'drag'], [['W1', 'C'], 'drag_hi'], [['S1'], 'corner'], [['C'], 'check'], [['S3'], 'seam']],
+    plan: [[['S2', 'S3'], 'drag'], [['W1', 'C'], 'drag_hi'], [['S1'], ['corner', 'go', 'out7']], [['C'], ['check', 'sit']], [['S3'], ['seam', 'sit']]],
     why: 'Dos cruces cortos que se cruzan en el medio y generan "bloqueos" naturales a los marcadores. Muy difícil de seguir al hombre.',
   },
   slant_flat: {
     name: 'Slant-Flat',
-    plan: [[['S1'], 'slant'], [['S2'], 'flat'], [['W1'], 'slant'], [['C'], 'check'], [['S3'], 'seam']],
+    plan: [[['S1'], ['slant', 'slant_q']], [['S2'], ['flat', 'arrow']], [['W1'], ['slant', 'hitch', 'slant_go']], [['C'], ['check', 'sit', 'whip']], [['S3'], ['seam', 'go']]],
     why: 'El de afuera hace slant y el de adentro sale al flat. Pase rápido que castiga el blitz y sirve para ganar pocas yardas.',
   },
   four_verts: {
     name: 'Verticales',
-    plan: [[['S2', 'S3'], 'seam'], [['S1'], 'fade'], [['W1'], 'go'], [['S3'], 'seam'], [['C'], 'check']],
+    plan: [[['S2', 'S3'], 'seam'], [['S1'], ['fade', 'go', 'stop_go']], [['W1'], ['go', 'fade', 'out_up']], [['S3'], 'seam'], [['C'], ['check', 'sit']]],
     why: 'Todos profundo: el de afuera abre en fade y los de adentro van por los seams. Estira la defensa: contra tres profundos siempre hay uno más que defensores atrás.',
   },
   curl_flat: {
     name: 'Curl-Flat',
-    plan: [[['S1'], 'curl'], [['S2', 'C'], 'flat'], [['W1'], 'curl'], [['S3'], 'seam'], [['C'], 'drag']],
+    plan: [[['S1'], ['curl', 'curl8', 'comeback']], [['S2', 'C'], ['flat', 'arrow']], [['W1'], ['curl', 'out', 'hitch6']], [['S3'], ['seam', 'go']], [['C'], ['drag', 'sit']]],
     why: 'Curl afuera y flat abajo: el QB lee al defensor del flat. Si sube, curl; si se queda atrás, flat. Seguro contra zona.',
   },
   post_wheel: {
     name: 'Post-Wheel',
-    plan: [[['S2', 'C'], 'wheel'], [['S1'], 'post'], [['W1'], 'hitch'], [['S3'], 'hitch'], [['C'], 'drag']],
+    plan: [[['S2', 'C'], 'wheel'], [['S1'], ['post', 'slant_go']], [['W1'], ['hitch', 'slant', 'curl']], [['S3'], ['hitch', 'sit']], [['C'], ['drag', 'check']]],
     why: 'El de afuera corta al post y se lleva a su marca hacia el medio; el de adentro sale en wheel por la banda que quedó libre. Ideal contra hombre.',
   },
   stick: {
     name: 'Stick',
-    plan: [[['S2'], 'hitch'], [['S3', 'C'], 'flat'], [['S1'], 'go'], [['W1'], 'slant'], [['C'], 'drag']],
+    plan: [[['S2'], ['hitch', 'hitch6']], [['S3', 'C'], ['flat', 'arrow']], [['S1'], ['go', 'fade']], [['W1'], ['slant', 'in_low', 'out']], [['C'], ['drag', 'check']]],
     why: 'Hitch a 5 yardas con un flat al lado y un go que limpia la zona. Pase corto, rápido y seguro.',
+  },
+  snag: {
+    name: 'Snag',
+    plan: [[['S2'], 'snag'], [['S1'], ['corner', 'fade']], [['S3', 'C'], ['flat', 'arrow']], [['W1'], ['slant', 'hitch', 'dig']], [['C'], ['check', 'drag']]],
+    why: 'Triángulo en un costado: el de afuera se va al córner, el slot se sienta adentro (snag) y otro sale al flat. Tres lecturas rápidas sobre dos defensores.',
+  },
+  levels: {
+    name: 'Levels',
+    plan: [[['S2', 'S3'], 'in_low'], [['S1'], 'dig'], [['W1'], ['go', 'fade', 'curl']], [['C'], ['check', 'sit']], [['S3'], ['seam', 'flat']]],
+    why: 'Dos "in" del mismo lado a distinta altura (5 y 10 yardas). El defensor de zona sólo puede tapar uno: el QB lee de abajo hacia arriba.',
+  },
+  dagger: {
+    name: 'Dagger',
+    plan: [[['S2'], 'seam'], [['S1'], 'dig'], [['W1'], ['post', 'go', 'curl']], [['C'], ['check', 'drag']], [['S3'], ['flat', 'sit']]],
+    why: 'El slot sube por el seam y se lleva al profundo; detrás aparece el de afuera cortando al medio a 10 yardas (dig) en el espacio que dejó.',
+  },
+  sail: {
+    name: 'Sail',
+    plan: [[['S1'], ['go', 'go_bend']], [['S2'], 'sail'], [['S3', 'C'], ['flat', 'arrow']], [['W1'], ['dig', 'post', 'curl']], [['C'], ['check', 'sit']]],
+    why: 'Flood a tres alturas con un out profundo (sail): go que limpia, sail a 11 y flat. Muy bueno contra cover 3.',
+  },
+  drive: {
+    name: 'Drive',
+    plan: [[['S2', 'S3'], 'drag'], [['S1'], 'dig'], [['W1'], ['go', 'fade', 'post']], [['C'], ['check', 'sit']], [['S3'], ['flat', 'seam']]],
+    why: 'Drag por debajo y dig por arriba en la misma línea: el linebacker no puede tapar a los dos.',
+  },
+  // ---------------- Corridas ----------------
+  jet: {
+    name: 'Jet', kind: 'run',
+    plan: [[['S2', 'S3'], 'jet'], [['S1'], ['go', 'fade']], [['W1'], ['go', 'post']], [['C'], ['seam', 'go']]],
+    ball: [['handoff', 'QB', 0]],
+    why: 'El slot cruza por detrás a toda velocidad, recibe el handoff y dobla por la banda contraria. Los demás corren profundo para llevarse a sus marcas.',
+  },
+  sweep: {
+    name: 'Sweep', kind: 'run',
+    plan: [[['W1'], 'sweep_w'], [['S1'], ['go', 'fade']], [['S2'], ['go', 'post', 'corner']], [['C'], ['seam', 'drag']], [['S3'], ['go', 'seam']]],
+    ball: [['handoff', 'QB', 0]],
+    why: 'El receptor del lado débil viene hacia el QB, recibe y sale por el lado fuerte, donde los receptores ya se llevaron a los defensores hacia el fondo.',
+  },
+  toss: {
+    name: 'Toss', kind: 'run',
+    plan: [[['C'], 'toss'], [['S1'], ['go', 'fade']], [['S2'], ['go', 'corner']], [['W1'], ['go', 'post', 'slant']], [['S3'], ['go', 'seam']]],
+    ball: [['pitch', 'QB', 0]],
+    why: 'El center sale hacia afuera por detrás de la línea y el QB le tira un pitch. Corrida rápida por afuera cuando el rusher viene encima.',
+  },
+  reverse: {
+    name: 'Reverse', kind: 'run',
+    plan: [[['S2', 'S3'], 'rev_in'], [['W1'], 'rev_out'], [['S1'], ['go', 'fade']], [['C'], ['seam', 'go']]],
+    ball: [['handoff', 'QB', 0], ['handoff', 0, 1]],
+    why: 'Parece un jet hacia un lado, pero el que recibe se la entrega al que viene en sentido contrario. La defensa persigue el primer movimiento y queda mal parada.',
+  },
+  // ---------------- Múltiples QB ----------------
+  flea: {
+    name: 'Flea flicker', kind: 'multi',
+    plan: [[['S2', 'S3'], 'fake_run'], [['S1'], ['post', 'go', 'post_corner']], [['W1'], ['go', 'stop_go']], [['C'], ['seam', 'drag']]],
+    ball: [['handoff', 'QB', 0], ['pitch', 0, 'QB'], ['pass', 'QB', 1]],
+    why: 'Amague de corrida: el QB entrega, el que recibe se la devuelve con un pitch y el QB lanza profundo mientras la defensa se fue encima de la corrida.',
+  },
+  double_pass: {
+    name: 'Doble pase', kind: 'multi',
+    plan: [[['S1'], 'step_back'], [['W1'], ['go', 'post', 'fade']], [['S2'], ['corner', 'seam']], [['C'], ['check', 'drag']], [['S3'], ['seam', 'go']]],
+    ball: [['pitch', 'QB', 0], ['pass', 0, 1]],
+    why: 'Pase lateral hacia atrás al receptor de afuera, que lanza en profundidad. El pase lateral no cuenta como pase adelantado: sigue habiendo un solo pase hacia adelante.',
+  },
+  qb_receptor: {
+    name: 'QB receptor', kind: 'multi',
+    plan: [[['S2', 'S3'], 'fake_hold'], [['QB'], 'qb_wheel'], [['S1'], ['go', 'post']], [['W1'], ['go', 'slant']], [['C'], ['seam', 'check']]],
+    ball: [['handoff', 'QB', 0], ['pass', 0, 1]],
+    why: 'El QB entrega y sale como receptor por la banda. El que recibió lanza hacia el QB, que nadie marca porque "ya no tiene la pelota".',
+  },
+  hook_lateral: {
+    name: 'Hook & Ladder', kind: 'multi',
+    plan: [[['S1'], ['curl', 'hitch6']], [['S2'], 'trail'], [['W1'], ['go', 'post']], [['C'], ['check', 'drag']], [['S3'], ['seam', 'go']]],
+    ball: [['pass', 'QB', 0], ['pitch', 0, 1]],
+    why: 'Pase al curl y, cuando la defensa se cierra sobre él, pitch hacia atrás al compañero que pasa por detrás a toda velocidad.',
+  },
+  double_move: {
+    name: 'Doble movimiento',
+    plan: [[['S1'], ['stop_go', 'out_up', 'slant_go']], [['W1'], ['stop_go', 'out_up', 'post_corner']], [['S2'], ['hitch', 'out', 'slant']], [['C'], ['check', 'drag']], [['S3'], ['flat', 'sit']]],
+    why: 'Se vende la ruta corta (hitch, out o slant) y cuando el defensor salta, se va profundo. Ideal después de haber completado esas rutas cortas.',
   },
 }
 
 export const SITUATIONS = [
-  { key: 'corto',     label: 'Pocas yardas',   concepts: ['slant_flat', 'stick', 'mesh', 'curl_flat'] },
-  { key: 'profundo',  label: 'Pase profundo',  concepts: ['four_verts', 'post_wheel', 'flood', 'smash'] },
-  { key: 'red_zone',  label: 'Red zone',       concepts: ['smash', 'slant_flat', 'mesh', 'post_wheel', 'stick'] },
-  { key: 'vs_hombre', label: 'Contra hombre',  concepts: ['mesh', 'post_wheel', 'slant_flat', 'stick'] },
-  { key: 'vs_zona',   label: 'Contra zona',    concepts: ['smash', 'flood', 'curl_flat', 'four_verts'] },
+  { key: 'corto',     label: 'Pocas yardas',   concepts: ['slant_flat', 'stick', 'mesh', 'curl_flat', 'snag', 'levels'] },
+  { key: 'profundo',  label: 'Pase profundo',  concepts: ['four_verts', 'post_wheel', 'flood', 'smash', 'sail', 'double_move', 'dagger'] },
+  { key: 'red_zone',  label: 'Red zone',       concepts: ['smash', 'slant_flat', 'mesh', 'post_wheel', 'stick', 'snag'] },
+  { key: 'vs_hombre', label: 'Contra hombre',  concepts: ['mesh', 'post_wheel', 'slant_flat', 'stick', 'double_move', 'drive'] },
+  { key: 'corrida',   label: 'Corrida',        concepts: ['jet', 'sweep', 'toss', 'reverse'] },
+  { key: 'multi_qb',  label: 'Múltiples QB',   concepts: ['flea', 'double_pass', 'qb_receptor', 'hook_lateral'] },
+  { key: 'vs_zona',   label: 'Contra zona',    concepts: ['smash', 'flood', 'curl_flat', 'four_verts', 'levels', 'dagger', 'sail', 'snag'] },
 ]
 
 export const VS_DEFENSE = {
-  cover0: { concepts: ['slant_flat', 'mesh', 'stick'],        tip: 'Sin safety y todos al hombre: pases rápidos antes de que llegue el rusher.' },
-  cover1: { concepts: ['post_wheel', 'mesh', 'slant_flat'],   tip: 'Un safety y el resto al hombre: cruces y rutas que separan de la marca.' },
-  cover2: { concepts: ['smash', 'four_verts', 'flood'],       tip: 'Dos safeties profundos: atacá la esquina (smash) o el medio entre ellos (seams).' },
-  cover3: { concepts: ['flood', 'curl_flat', 'four_verts'],   tip: 'Tres profundos y uno abajo: sobrecargá una banda o castigá el espacio debajo.' },
+  cover0: { concepts: ['slant_flat', 'mesh', 'stick', 'drive'],        tip: 'Sin safety y todos al hombre: pases rápidos antes de que llegue el rusher.' },
+  cover1: { concepts: ['post_wheel', 'mesh', 'slant_flat', 'double_move', 'drive'],   tip: 'Un safety y el resto al hombre: cruces y rutas que separan de la marca.' },
+  cover2: { concepts: ['smash', 'four_verts', 'flood', 'dagger', 'snag'],       tip: 'Dos safeties profundos: atacá la esquina (smash) o el medio entre ellos (seams).' },
+  cover3: { concepts: ['flood', 'curl_flat', 'four_verts', 'sail', 'levels'],   tip: 'Tres profundos y uno abajo: sobrecargá una banda o castigá el espacio debajo.' },
 }
 
 const FORMATION_SHORT = {
@@ -100,13 +216,13 @@ const FORMATION_SHORT = {
 // ---------------------------------------------------------------------
 // Roles: identifica lado fuerte/débil y ordena receptores de afuera hacia adentro
 // ---------------------------------------------------------------------
-function assignRoles(players) {
+function assignRoles(players, flip = false) {
   const qb = players.find(p => p.label === 'QB')
   const c = players.find(p => p.label === 'C')
   const wrs = players.filter(p => p !== qb && p !== c)
   const right = wrs.filter(p => p.x >= CENTER_X).sort((a, b) => b.x - a.x)
   const left = wrs.filter(p => p.x < CENTER_X).sort((a, b) => a.x - b.x)
-  const strongRight = right.length >= left.length
+  const strongRight = right.length === left.length ? !flip : right.length > left.length
   const strong = strongRight ? right : left
   const weak = strongRight ? left : right
   const roles = { C: c, QB: qb }
@@ -128,37 +244,48 @@ function makeRoute(player, routeKey, strongSign, isCenter, crossToStrong = false
 }
 
 // Aplica un concepto: devuelve rutas + orden de lectura [{label, route}]
-function applyConcept(conceptKey, players) {
-  const { roles, strongSign } = assignRoles(players)
+function applyConcept(conceptKey, players, random = Math.random) {
+  const { roles, strongSign } = assignRoles(players, random() < 0.5)
+  // El QB también puede ser receptor en algunas jugadas
   const used = new Set()
   const routes = [], reads = []
-  for (const [options, routeKey] of CONCEPTS[conceptKey].plan) {
+  for (const [options, routeOpt] of CONCEPTS[conceptKey].plan) {
+    const routeKey = pickRoute(routeOpt, random)
     const role = options.find(r => roles[r] && !used.has(r))
     if (!role) continue
     used.add(role)
     const p = roles[role]
     const cross = conceptKey === 'mesh' && role === 'C' && routeKey === 'drag_hi'
-    routes.push(makeRoute(p, routeKey, strongSign, role === 'C', cross))
+    const r = makeRoute(p, routeKey, strongSign, role === 'C' || role === 'QB', cross)
+    routes.push(r)
     reads.push({ label: p.label, route: GEN_ROUTES[routeKey].name, depth: GEN_ROUTES[routeKey].depth, playerId: p.id })
   }
-  return { routes, reads }
+  // Cadena de la pelota: los números apuntan a las líneas del plan (0 = primera)
+  let ball
+  const spec = CONCEPTS[conceptKey].ball
+  if (spec) {
+    const who = (x) => (x === 'QB' ? roles.QB?.id : reads[x]?.playerId)
+    const events = spec.map(([kind, f, t], i) => ({ id: uid('b'), kind, from: who(f), to: who(t) }))
+    if (events.every(e => e.from && e.to)) ball = { snapTo: null, events }
+  }
+  return { routes, reads, ball }
 }
 
 // Modo libre: rutas al azar con reglas (una profunda, una corta, sin terminar todos en el mismo lugar)
 function freeRoutes(players, random) {
-  const { roles, strongSign } = assignRoles(players)
+  const { roles, strongSign } = assignRoles(players, random() < 0.5)
   const order = ['S1', 'S2', 'S3', 'W1', 'C'].filter(r => roles[r])
   const pool = {
-    deep: ['go', 'post', 'corner', 'fade', 'seam', 'wheel'],
-    mid: ['out', 'in', 'curl', 'comeback', 'out_deep'],
-    short: ['slant', 'hitch', 'flat', 'drag'],
+    deep: ['go', 'post', 'corner', 'fade', 'seam', 'wheel', 'sail', 'post_corner', 'stop_go', 'out_up', 'slant_go'],
+    mid: ['out', 'in', 'curl', 'comeback', 'out_deep', 'dig', 'out7', 'curl8', 'in_low'],
+    short: ['slant', 'hitch', 'flat', 'drag', 'hitch6', 'sit', 'arrow', 'whip', 'snag'],
   }
   const pick = (arr) => arr[Math.floor(random() * arr.length)]
 
   for (let attempt = 0; attempt < 80; attempt++) {
     const keys = {}
     for (const role of order) {
-      if (role === 'C') { keys[role] = pick(['check', 'drag', 'flat', 'hitch']); continue }
+      if (role === 'C') { keys[role] = pick(['check', 'drag', 'flat', 'hitch', 'sit', 'whip']); continue }
       const r = random()
       keys[role] = pick(r < 0.4 ? pool.deep : r < 0.7 ? pool.mid : pool.short)
     }
@@ -249,27 +376,50 @@ export function generatePlays(opts, count = 3) {
   // Mezclamos para que cada "Generar" traiga un orden distinto.
   // Si sabemos qué conceptos le funcionan al equipo (conceptWeights), van primero
   // (con un poco de azar para que no salga siempre lo mismo).
+  // Sorteo ponderado: los que mejor funcionan salen más seguido, pero todos tienen chance.
+  // Los conceptos que se mostraron en el último "Generar" quedan para el final.
   const w = opts.conceptWeights || {}
-  conceptKeys = conceptKeys
-    .map(k => ({ k, score: (w[k]?.score ?? 0.5) + random() * 0.2 }))
-    .sort((a, b) => b.score - a.score)
-    .map(x => x.k)
+  const recent = new Set(opts.recentConcepts || [])
+  const pool = conceptKeys.map(k => ({ k, weight: 0.35 + (w[k]?.score ?? 0.5) }))
+  const ordered = []
+  while (pool.length) {
+    const total = pool.reduce((s, x) => s + x.weight * (recent.has(x.k) ? 0.15 : 1), 0)
+    let r = random() * total, idx = 0
+    for (; idx < pool.length; idx++) {
+      r -= pool[idx].weight * (recent.has(pool[idx].k) ? 0.15 : 1)
+      if (r <= 0) break
+    }
+    ordered.push(pool.splice(Math.min(idx, pool.length - 1), 1)[0].k)
+  }
+  conceptKeys = ordered
 
   const usedNames = [...(opts.usedNames || [])]
   const results = []
   for (let i = 0; i < count; i++) {
     const players = buildFormation(opts.formation)
     let routes, reads, conceptKey = null, why
+    let ball
     if (opts.mode === 'free' || conceptKeys.length === 0) {
       ;({ routes, reads } = freeRoutes(players, random))
       why = 'Combinación libre: una ruta profunda para estirar, una corta como salida segura y el resto en el medio.'
     } else {
-      conceptKey = conceptKeys[i % conceptKeys.length]
-      ;({ routes, reads } = applyConcept(conceptKey, players))
+      // Las jugadas con varios pases se prueban contra el reglamento: si una variante no cumple
+      // se sortea otra, y si el concepto no sale con esta formación se pasa al siguiente.
+      let legal = false
+      for (let c = 0; c < conceptKeys.length && !legal; c++) {
+        conceptKey = conceptKeys[(i + c) % conceptKeys.length]
+        for (let attempt = 0; attempt < 12; attempt++) {
+          ;({ routes, reads, ball } = applyConcept(conceptKey, players, random))
+          if (!ball) { legal = true; break }
+          const test = { ...emptyDiagram(), players, routes: routes.map(({ _key, ...r }) => r), ball }
+          if (checkBallRules(test, buildAnimation(test)).length === 0) { legal = true; break }
+        }
+      }
       why = CONCEPTS[conceptKey].why
     }
 
     const diagram = { ...emptyDiagram(), players, routes: routes.map(({ _key, ...r }) => r) }
+    if (ball) diagram.ball = ball
     if ((opts.mode === 'defense' && opts.showDefense) && opts.defense) {
       const def = buildDefense(opts.defense, players)
       diagram.players = [...players, ...def.players]
@@ -290,6 +440,11 @@ export function generatePlays(opts, count = 3) {
       formationName: formation?.name,
       descriptive, codename,
       why, reads, diagram,
+      ballSteps: ball ? ball.events.map(e => {
+        const lab = (id) => players.find(p => p.id === id)?.label
+        const k = e.kind === 'pass' ? 'Pase' : e.kind === 'pitch' ? 'Pitch' : 'Handoff'
+        return `${k} ${lab(e.from)} → ${lab(e.to)}`
+      }) : null,
     })
   }
   return results

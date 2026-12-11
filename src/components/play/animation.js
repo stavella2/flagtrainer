@@ -92,7 +92,7 @@ export function buildAnimation(diagram) {
     } else if (man) {
       chase[p.id] = man.target
     } else if (zone) {
-      path = makePath([start, [zone.x, zone.y]])
+      path = makePath([start, zoneTarget(zone)])
     } else if (p.team === 'O' && p.label === 'QB') {
       // sin salirse de la cancha por abajo
       path = makePath([start, [start[0], Math.min(start[1] + DROP_YARDS * YD, H - 12)]])
@@ -325,7 +325,7 @@ export function checkBallRules(diagram, anim) {
       out.push(`El handoff de ${name(fl.fromId)} a ${name(fl.toId)} es hacia adelante pasando la línea: más allá de la línea solo se permiten pases hacia atrás.`)
     }
     if (center && fl.toId === center.id && fl.kind !== 'pass' && isForward) {
-      out.push(`${name(center.id)} es el center: no puede recibir un handoff hacia adelante.`)
+      out.push(`${name(center.id)} es el center: no puede recibir la pelota hacia adelante con un ${fl.kind === 'pitch' ? 'pitch' : 'handoff'}.`)
     }
     if (fl.to[1] < LOS_Y - 1) crossed = true
   }
@@ -343,4 +343,10 @@ export function checkBallRules(diagram, anim) {
     }
   }
   return [...new Set(out)]
+}
+
+// Punto al que va un defensor de zona. En un carril, a la parte profunda del carril.
+export function zoneTarget(z) {
+  if (z.shape === 'lane') return [z.x, Math.max(z.y - z.ry + 3 * YD, LOS_Y - 13 * YD)]
+  return [z.x, z.y]
 }

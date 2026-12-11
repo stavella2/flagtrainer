@@ -80,9 +80,17 @@ export default function PlaySvg({ diagram, crop = true, className = '', style })
       {yardLines}
       <line x1={0} x2={W} y1={LOS_Y} y2={LOS_Y} stroke="#6b7280" strokeWidth={1.4} />
 
-      {zones.map(z => (
-        <ellipse key={z.id} cx={z.x} cy={z.y} rx={z.rx} ry={z.ry} fill={DEF} fillOpacity={0.1} stroke={DEF} strokeWidth={1} strokeDasharray="4 3" />
-      ))}
+      {zones.map(z => {
+        if (z.shape === 'rect') return <rect key={z.id} x={z.x - z.rx} y={z.y - z.ry} width={z.rx * 2} height={z.ry * 2} rx={4} fill={DEF} fillOpacity={0.1} stroke={DEF} strokeWidth={1} strokeDasharray="4 3" />
+        if (z.shape === 'lane') return (
+          <g key={z.id}>
+            <rect x={z.x - z.rx} y={z.y - z.ry} width={z.rx * 2} height={z.ry * 2} fill={DEF} fillOpacity={0.07} />
+            <line x1={z.x - z.rx} x2={z.x - z.rx} y1={z.y - z.ry} y2={z.y + z.ry} stroke={DEF} strokeWidth={1.2} strokeDasharray="6 4" />
+            <line x1={z.x + z.rx} x2={z.x + z.rx} y1={z.y - z.ry} y2={z.y + z.ry} stroke={DEF} strokeWidth={1.2} strokeDasharray="6 4" />
+          </g>
+        )
+        return <ellipse key={z.id} cx={z.x} cy={z.y} rx={z.rx} ry={z.ry} fill={DEF} fillOpacity={0.1} stroke={DEF} strokeWidth={1} strokeDasharray="4 3" />
+      })}
 
       {routes.filter(r => r.type === 'man').map(r => {
         const a = byId[r.playerId], b = byId[r.target]

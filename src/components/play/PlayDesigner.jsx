@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import PlayCanvas from './PlayCanvas'
 import { useAnimation } from './useAnimation'
 import AnimControls from './AnimControls'
-import { useStageScale, clampX, clampY, uid, emptyDiagram, CENTER_X, LOS_Y, YD } from './field'
+import { useStageScale, clampX, clampY, uid, emptyDiagram, CENTER_X, LOS_Y, YD, W, laneY, ZONE_SHAPES, snapRoutePoint } from './field'
 import {
   OFFENSE_FORMATIONS, DEFENSE_SETS, ROUTES, PLAYER_R,
   buildFormation, buildDefense, buildRoutePoints, mirrorDiagram,
@@ -32,6 +32,7 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   const [mode, setMode] = useState('move')            // 'move' | 'route' | 'man' | 'snap' | 'ball'
   const [ballKind, setBallKind] = useState('pass')
   const [draft, setDraft] = useState(null)            // { playerId, points, type, curved }
+  const [straight, setStraight] = useState(true)      // 📐 ajustar a líneas rectas y yardas enteras
   const [routeType, setRouteType] = useState('route')
   const [curved, setCurved] = useState(false)
   const stageRef = useRef(null)
@@ -99,7 +100,13 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   function handleFieldTap(pos) {
     if (mode === 'route' && draft) {
       const owner = diagram.players.find(p => p.id === draft.playerId)
-      setDraft({ ...draft, points: [...draft.points, clampX(pos.x) - owner.x, clampY(pos.y) - owner.y] })
+      let pt = [clampX(pos.x), clampY(pos.y)]
+      if (straight && !curved) {
+        const n = draft.points.length
+        const prev = [owner.x + draft.points[n - 2], owner.y + draft.points[n - 1]]
+        pt = snapRoutePoint(prev, pt)
+      }
+      setDraft({ ...draft, points: [...draft.points, pt[0] - owner.x, pt[1] - owner.y] })
       return
     }
     if (mode === 'man' || mode === 'snap' || mode === 'ball') { setMode('move'); return }
@@ -140,7 +147,7 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
   }
 
   function handleZoneDragEnd(id, x, y) {
-    commit({ ...diagram, zones: diagram.zones.map(z => z.id === id ? { ...z, x: clampX(x), y: clampY(y) } : z) })
+    commit({ ...diagram, zones: diagram.zones.map(z => z.id === id ? { ...z, x: clampX(x), y: z.shape === 'lane' ? z.y : clampY(y) } : z) })
   }
 
   // ------------------- Rutas -------------------
@@ -182,13 +189,32 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
     commit({ ...diagram, routes: [...routes, { id: uid('r'), playerId: selectedPlayer.id, type: 'rush', points: pts }] })
   }
 
-  function addZone() {
-    const z = { id: uid('z'), playerId: selectedPlayer.id, x: selectedPlayer.x, y: clampY(selectedPlayer.y - 3 * YD), rx: 4.5 * YD, ry: 3 * YD, color: '#ef4444' }
-    commit({ ...diagram, zones: [...diagram.zones, z] })
+  function zoneGeometry(shape, base) {
+    if (shape === 'lane') return { rx: Math.min(base.rx, 5 * YD), ...laneY() }
+    if (base.shape === 'lane') return { rx: base.rx, ry: 3 * YD, y: clampY(LOS_Y - 8 * YD) }
+    return { rx: base.rx, ry: base.ry, y: base.y }
   }
 
-  function resizeZone(factor) {
-    commit({ ...diagram, zones: diagram.zones.map(z => z.id === selectedId ? { ...z, rx: Math.max(15, z.rx * factor), ry: Math.max(10, z.ry * factor) } : z) })
+  function addZone(shape = 'ellipse') {
+    const base = { x: selectedPlayer.x, y: clampY(selectedPlayer.y - 3 * YD), rx: 4.5 * YD, ry: 3 * YD }
+    const geo = shape === 'lane' ? { rx: 4 * YD, ...laneY() } : shape === 'rect' ? { rx: 4.5 * YD, ry: 2.5 * YD } : {}
+    const z = { id: uid('z'), playerId: selectedPlayer.id, shape, color: '#ef4444', ...base, ...geo }
+    commit({ ...diagram, zones: [...diagram.zones, z] })
+    setSelectedId(z.id)
+  }
+
+  // Cambia el tamaño: 'w' = ancho, 'h' = alto, 'both'
+  function resizeZone(factor, axis = 'both') {
+    commit({ ...diagram, zones: diagram.zones.map(z => {
+      if (z.id !== selectedId) return z
+      const rx = axis === 'h' ? z.rx : Math.max(15, Math.min(W / 2, z.rx * factor))
+      const ry = axis === 'w' || z.shape === 'lane' ? z.ry : Math.max(10, Math.min(130, z.ry * factor))
+      return { ...z, rx, ry }
+    }) })
+  }
+
+  function setZoneShape(shape) {
+    commit({ ...diagram, zones: diagram.zones.map(z => z.id === selectedId ? { ...z, shape, ...zoneGeometry(shape, z) } : z) })
   }
 
   function clearPlayerRoutes() {
@@ -324,11 +350,15 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
       <div className="bg-slate-800 border border-slate-700 rounded-lg p-2 space-y-2 min-h-[44px]">
         {mode === 'route' && (
           <>
-            <p className="text-xs text-slate-300">Tocá la cancha para marcar cada quiebre de la ruta.</p>
+            <p className="text-xs text-slate-300">
+              Tocá la cancha para marcar cada quiebre de la ruta.
+              {straight && !curved && <span className="text-slate-500"> Con 📐 los tramos salen rectos (o a 45°) y en yardas enteras.</span>}
+            </p>
             <div className="flex flex-wrap gap-1">
               {ROUTE_TYPES.map(t => (
                 <button key={t.value} type="button" onClick={() => setRouteType(t.value)} className={routeType === t.value ? btnActive : btn}>{t.label}</button>
               ))}
+              <button type="button" onClick={() => setStraight(v => !v)} className={straight && !curved ? btnActive : btn} disabled={curved}>📐 Recta</button>
               <button type="button" onClick={() => setCurved(c => !c)} className={curved ? btnActive : btn}>〰️ Curva</button>
               <button type="button" onClick={undoPoint} className={btn} disabled={!draft || draft.points.length <= 2}>↶ Punto</button>
               <button type="button" onClick={cancelRoute} className={btn}>Cancelar</button>
@@ -373,7 +403,9 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
                 <>
                   <button type="button" onClick={rushToQB} className={btn}>🎯 Rush al QB</button>
                   <button type="button" onClick={() => setMode('man')} className={btn}>👤 Al hombre</button>
-                  <button type="button" onClick={addZone} className={btn}>⭕ Zona</button>
+                  <button type="button" onClick={() => addZone('ellipse')} className={btn}>⭕ Zona</button>
+                  <button type="button" onClick={() => addZone('rect')} className={btn}>▭ Rectángulo</button>
+                  <button type="button" onClick={() => addZone('lane')} className={btn}>▮ Carril</button>
                 </>
               )}
               <button type="button" onClick={clearPlayerRoutes} className={btn}>Borrar sus rutas</button>
@@ -406,11 +438,30 @@ export default function PlayDesigner({ initialDiagram, onChange, side = 'offense
         )}
 
         {mode === 'move' && selectedZone && (
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-xs text-slate-400 mr-1">Zona · arrastrala para moverla</span>
-            <button type="button" onClick={() => resizeZone(0.85)} className={btn}>－</button>
-            <button type="button" onClick={() => resizeZone(1.15)} className={btn}>＋</button>
-            <button type="button" onClick={deleteSelected} className="ml-auto text-xs text-rose-400 px-2 py-1">🗑️</button>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-slate-400">
+                {selectedZone.shape === 'lane' ? 'Carril · arrastralo de costado' : 'Zona · arrastrala para moverla'}
+              </span>
+              <button type="button" onClick={deleteSelected} className="ml-auto text-xs text-rose-400 px-2 py-1">🗑️</button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {ZONE_SHAPES.map(s => (
+                <button key={s.value} type="button" onClick={() => setZoneShape(s.value)} className={(selectedZone.shape || 'ellipse') === s.value ? btnActive : btn}>{s.icon} {s.label}</button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[11px] text-slate-500">Ancho</span>
+              <button type="button" onClick={() => resizeZone(0.85, 'w')} className={btn}>－</button>
+              <button type="button" onClick={() => resizeZone(1.15, 'w')} className={btn}>＋</button>
+              {selectedZone.shape !== 'lane' && (
+                <>
+                  <span className="text-[11px] text-slate-500 ml-2">Alto</span>
+                  <button type="button" onClick={() => resizeZone(0.85, 'h')} className={btn}>－</button>
+                  <button type="button" onClick={() => resizeZone(1.15, 'h')} className={btn}>＋</button>
+                </>
+              )}
+            </div>
           </div>
         )}
 

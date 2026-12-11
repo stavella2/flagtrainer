@@ -27,6 +27,16 @@ export const fromYards = (dx, dy) => ({ x: CENTER_X + dx * YD, y: LOS_Y - dy * Y
 let counter = 0
 export const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}_${(counter++).toString(36)}`
 
+// Carril: franja vertical que va desde cerca de la línea hasta el fondo
+export const LANE_TOP = 6
+export const LANE_BOTTOM = LOS_Y - 2
+export const laneY = () => ({ y: (LANE_TOP + LANE_BOTTOM) / 2, ry: (LANE_BOTTOM - LANE_TOP) / 2 })
+export const ZONE_SHAPES = [
+  { value: 'ellipse', label: 'Círculo',    icon: '⭕' },
+  { value: 'rect',    label: 'Rectángulo', icon: '▭' },
+  { value: 'lane',    label: 'Carril',     icon: '▮' },
+]
+
 export const emptyDiagram = () => ({ v: 2, players: [], routes: [], zones: [] })
 
 // Escala el Stage al ancho del contenedor (con un máximo para compu)
@@ -43,4 +53,30 @@ export function useStageScale(maxScale = 2.2) {
     return () => ro.disconnect()
   }, [maxScale])
   return { containerRef, scale }
+}
+
+// Ajusta un quiebre de ruta para que salga recto: el tramo se alinea a 0°/45°/90°
+// (si está cerca) y la profundidad cae en yardas enteras desde la LOS.
+export function snapRoutePoint(prev, pt) {
+  let dx = pt[0] - prev[0], dy = pt[1] - prev[1]
+  const len = Math.hypot(dx, dy)
+  if (len < 2) return pt
+  const ang = Math.atan2(dy, dx)
+  const step = Math.PI / 4
+  const snapped = Math.round(ang / step) * step
+  let x = pt[0], y = pt[1]
+  if (Math.abs(ang - snapped) <= 0.3) {          // ~17°
+    const ux = Math.round(Math.cos(snapped)), uy = Math.round(Math.sin(snapped))
+    if (uy === 0) {                                // horizontal: misma profundidad, ancho en yardas
+      y = prev[1]
+      x = prev[0] + Math.round((dx) / YD) * YD
+    } else {                                       // vertical o diagonal: profundidad en yardas enteras
+      y = LOS_Y - Math.round((LOS_Y - pt[1]) / YD) * YD
+      if (y === prev[1]) y = prev[1] + uy * YD
+      x = ux === 0 ? prev[0] : prev[0] + ux * Math.abs(y - prev[1])
+    }
+  } else {
+    y = LOS_Y - Math.round((LOS_Y - pt[1]) / YD) * YD
+  }
+  return [clampX(x), clampY(y)]
 }

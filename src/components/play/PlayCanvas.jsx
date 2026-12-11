@@ -5,6 +5,38 @@ import { PLAYER_R } from './presets'
 import { buildAnimation } from './animation'
 
 // Líneas de la pelota en el dibujo quieto: snap, pases, handoffs y pitches
+// Zona de defensa: círculo, rectángulo o carril (franja vertical que solo se mueve de costado)
+function ZoneShape({ z, selected, canDrag, onZoneTap, onZoneDragEnd }) {
+  const color = z.color || '#ef4444'
+  const shape = z.shape || 'ellipse'
+  const common = {
+    x: z.x, y: z.y, draggable: canDrag,
+    onClick: () => onZoneTap?.(z), onTap: () => onZoneTap?.(z),
+    onDragEnd: (e) => onZoneDragEnd?.(z.id, e.target.x(), shape === 'lane' ? z.y : e.target.y()),
+  }
+  const fillOp = selected ? 0.35 : 0.18
+  if (shape === 'ellipse') {
+    return <Ellipse {...common} radiusX={z.rx} radiusY={z.ry} fill={color} opacity={fillOp} stroke={color} strokeWidth={selected ? 2 : 1} dash={[4, 3]} />
+  }
+  if (shape === 'rect') {
+    return (
+      <Rect {...common} offsetX={z.rx} offsetY={z.ry} width={z.rx * 2} height={z.ry * 2} cornerRadius={4}
+        fill={color} opacity={fillOp} stroke={color} strokeWidth={selected ? 2 : 1} dash={[4, 3]} />
+    )
+  }
+  // Carril: relleno suave y solo los bordes de los costados
+  return (
+    <Group
+      {...common}
+      dragBoundFunc={function (pos) { return { x: pos.x, y: this.absolutePosition().y } }}
+    >
+      <Rect x={-z.rx} y={-z.ry} width={z.rx * 2} height={z.ry * 2} fill={color} opacity={selected ? 0.3 : 0.13} />
+      <Line points={[-z.rx, -z.ry, -z.rx, z.ry]} stroke={color} strokeWidth={selected ? 2.2 : 1.4} dash={[6, 4]} opacity={0.9} />
+      <Line points={[z.rx, -z.ry, z.rx, z.ry]} stroke={color} strokeWidth={selected ? 2.2 : 1.4} dash={[6, 4]} opacity={0.9} />
+    </Group>
+  )
+}
+
 // over=true: solo los carteles "H" de los handoffs, que van encima de los jugadores
 function BallMarks({ diagram, anim, over = false }) {
   const flights = anim?.ball?.flights || []
@@ -154,16 +186,7 @@ const PlayCanvas = forwardRef(function PlayCanvas({
 
       <Layer>
         {/* Zonas */}
-        {zones.map(z => (
-          <Ellipse
-            key={z.id} x={z.x} y={z.y} radiusX={z.rx} radiusY={z.ry}
-            fill={z.color || '#ef4444'} opacity={selectedId === z.id ? 0.35 : 0.18}
-            stroke={z.color || '#ef4444'} strokeWidth={selectedId === z.id ? 2 : 1} dash={[4, 3]}
-            draggable={canDrag}
-            onClick={() => onZoneTap?.(z)} onTap={() => onZoneTap?.(z)}
-            onDragEnd={(e) => onZoneDragEnd?.(z.id, e.target.x(), e.target.y())}
-          />
-        ))}
+        {zones.map(z => <ZoneShape key={z.id} z={z} selected={selectedId === z.id} canDrag={canDrag} onZoneTap={onZoneTap} onZoneDragEnd={onZoneDragEnd} />)}
 
         {/* Marcas al hombre: línea punteada del defensor a su receptor */}
         {routes.filter(r => r.type === 'man').map(r => {
@@ -202,8 +225,20 @@ const PlayCanvas = forwardRef(function PlayCanvas({
             >
               {myRoutes.map(r => <RouteShape key={r.id} route={r} color={colors.route} />)}
               {isDraftOwner && draft.points.length >= 4 && (
-                <RouteShape route={{ ...draft, points: draft.points }} color="#ffffff" opacity={0.9} />
+                <RouteShape route={{ ...draft, points: draft.points }} color={draft.type === 'block' ? '#ffffff' : colors.route} opacity={0.95} />
               )}
+              {isDraftOwner && draft.points.length >= 4 && (() => {
+                // Profundidad del último quiebre, para dibujar "un out a 7"
+                const lx = draft.points[draft.points.length - 2], ly = draft.points[draft.points.length - 1]
+                const depth = Math.round((LOS_Y - (pos.y + ly)) / YD)
+                return (
+                  <Group x={lx} y={ly} listening={false}>
+                    <Rect x={6} y={-16} width={30} height={13} cornerRadius={3} fill="#0f172a" opacity={0.85} />
+                    <Text x={6} y={-14} width={30} align="center" text={`${depth} yd`} fontSize={9} fontStyle="bold" fill="#fde68a" />
+                    <Circle radius={3} fill="#fde68a" />
+                  </Group>
+                )
+              })()}
               {highlightId === p.id && (
                 <Circle radius={PLAYER_R + 5} stroke="#facc15" strokeWidth={2.5} dash={[4, 2]} listening={false} />
               )}

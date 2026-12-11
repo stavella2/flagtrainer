@@ -76,7 +76,8 @@ export default function GeneratorPage() {
     .slice(0, 3)
 
   function generate() {
-    const opts = generatePlays({ formation, mode, situation, defense, showDefense, seed: newSeed(), usedNames, conceptWeights: byConcept }, 3)
+    const recentConcepts = options.map(o => o.conceptKey).filter(Boolean)
+    const opts = generatePlays({ formation, mode, situation, defense, showDefense, seed: newSeed(), usedNames, conceptWeights: byConcept, recentConcepts }, 3)
     setOptions(opts)
     setNames(Object.fromEntries(opts.map(o => [o.key, o.descriptive])))
     setSaved({})
@@ -96,6 +97,7 @@ export default function GeneratorPage() {
       o.conceptKey ? `Concepto ${o.conceptName}: ${o.why}` : o.why,
       `Lectura del QB: ${o.reads.map((r, i) => `${i + 1}) ${r.label} ${r.route}`).join('  ')}`,
     ]
+    if (o.ballSteps) lines.push(`Pelota: ${o.ballSteps.join(' · ')}`)
     if (lineup) {
       lines.push('Sugerencia de plantel: ' + Object.entries(lineup)
         .filter(([, p]) => p)
@@ -223,7 +225,10 @@ export default function GeneratorPage() {
                 <p className="text-xs text-slate-400">{o.why}</p>
 
                 <div className="text-xs">
-                  <p className="text-slate-500 mb-0.5">Lectura del QB:</p>
+                  {o.ballSteps && (
+                    <p className="text-amber-200 mb-1">🏈 {o.ballSteps.join(' · ')}</p>
+                  )}
+                  <p className="text-slate-500 mb-0.5">{o.ballSteps ? 'Rutas:' : 'Lectura del QB:'}</p>
                   <ol className="space-y-0.5">
                     {o.reads.map((r, i) => (
                       <li key={i} className="text-slate-300">
